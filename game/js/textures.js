@@ -5,7 +5,7 @@
 (function (UL) {
   'use strict';
 
-  const TILE = 32, COLS = 4, ROWS = 4;
+  const TILE = 32, COLS = 5, ROWS = 4;
 
   const T = {
     GRASS_TOP: 0,
@@ -23,13 +23,18 @@
     GRASS_SIDE_DOWN: 12,
     MIST: 13,
     RUNE2: 14,
-    RUNE3: 15
+    RUNE3: 15,
+    STORM: 16,
+    BONE: 17,
+    MOSS: 18
   };
 
   const BLOCK = {
     AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, LOG: 4, LEAVES: 5, LANE: 6, CRYSTAL: 7, CLOUD: 8,
     // upside-down twins used by the mirrored island (not placeable)
-    GRASS_CEIL: 9, LANE_CEIL: 10
+    GRASS_CEIL: 9, LANE_CEIL: 10,
+    // epic lair floors (not placeable)
+    STORM: 11, BONE: 12, MOSS: 13
   };
 
   const BLOCK_INFO = {};
@@ -43,6 +48,9 @@
   BLOCK_INFO[BLOCK.CLOUD] = { name: 'Cloud', top: T.CLOUD, side: T.CLOUD, bottom: T.CLOUD };
   BLOCK_INFO[BLOCK.GRASS_CEIL] = { name: 'Turf', top: T.DIRT, side: T.GRASS_SIDE_DOWN, bottom: T.GRASS_TOP };
   BLOCK_INFO[BLOCK.LANE_CEIL] = { name: 'Lanestone', top: T.STONE, side: T.LANE, bottom: T.LANE };
+  BLOCK_INFO[BLOCK.STORM] = { name: 'Stormstone', top: T.STORM, side: T.STORM, bottom: T.STONE };
+  BLOCK_INFO[BLOCK.BONE] = { name: 'Bonestone', top: T.BONE, side: T.BONE, bottom: T.STONE };
+  BLOCK_INFO[BLOCK.MOSS] = { name: 'Moss', top: T.MOSS, side: T.MOSS, bottom: T.DIRT };
 
   const PLACEABLE = [BLOCK.GRASS, BLOCK.DIRT, BLOCK.STONE, BLOCK.LOG, BLOCK.LEAVES, BLOCK.LANE, BLOCK.CRYSTAL, BLOCK.CLOUD];
 
@@ -238,6 +246,40 @@
     p = at(T.MIST);
     paintTile(ctx, p.x, p.y, rnd, '#bfe9ff', { grain: 16 });
     speckle(ctx, p.x, p.y, rnd, '#ffffff', 90, 3, 0.5);
+
+    // 16 — stormstone: the Cloud Drake's lair floor, split by lightning veins
+    p = at(T.STORM);
+    paintTile(ctx, p.x, p.y, rnd, '#3b5b86', { grain: 20, bands: 4 });
+    speckle(ctx, p.x, p.y, rnd, '#6fa8de', 80, 2, 0.45);
+    ctx.strokeStyle = 'rgba(190,235,255,0.8)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      let x = p.x + rnd() * TILE, y = p.y;
+      ctx.moveTo(x, y);
+      while (y < p.y + TILE) { x += (rnd() - 0.5) * 12; y += 6; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+
+    // 17 — bonestone: the Skywhale's shelf, pale ribs and carved lines
+    p = at(T.BONE);
+    paintTile(ctx, p.x, p.y, rnd, '#cfc6b0', { grain: 16 });
+    speckle(ctx, p.x, p.y, rnd, '#f1ead6', 90, 2, 0.5);
+    speckle(ctx, p.x, p.y, rnd, '#9f927a', 70, 2, 0.4);
+    ctx.strokeStyle = 'rgba(120,104,80,0.55)';
+    ctx.lineWidth = 2;
+    for (let i = 4; i < TILE; i += 8) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + i, p.y + 3);
+      ctx.quadraticCurveTo(p.x + i + 5, p.y + 16, p.x + i, p.y + 29);
+      ctx.stroke();
+    }
+
+    // 18 — moss: jungle ground cover around the lairs
+    p = at(T.MOSS);
+    paintTile(ctx, p.x, p.y, rnd, '#4f8a3f', { grain: 30 });
+    speckle(ctx, p.x, p.y, rnd, '#79c25d', 110, 2, 0.55);
+    speckle(ctx, p.x, p.y, rnd, '#2f5f28', 80, 2, 0.5);
 
     // 11 — rune
     p = at(T.RUNE);

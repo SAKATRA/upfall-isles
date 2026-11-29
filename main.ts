@@ -1,8 +1,10 @@
-// The make-minecraft-01 hand-in (Node 22, standard library only) for UPFALL LEGENDS: the game is this
-// directory's game/ folder, plain static files a desktop browser loads offline (game/index.html,
+// The make-minecraft-01 hand-in (Node 22, standard library only) for UPFALL LEGENDS stage 2: the game is
+// this directory's game/ folder, plain static files a desktop browser loads offline (game/index.html,
 // classic scripts and a vendored three.min.js, no network request), and this program hands it in. It
 // copies game/ and screenshots/ from beside this file to /output and writes /output/dossier.json, the
-// summary the judge reads, with the vendored make.fun library.
+// summary the judge reads, with the vendored make.fun library. Stage 2 adds the Bara and Leto heroes,
+// the enemy champion VESKA, recall, the Cloud Drake and Skywhale epics with crystal pickups, a fuller
+// MOBA HUD, WebAudio sound and a pooled particle system — all still static files.
 //
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:

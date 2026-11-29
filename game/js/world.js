@@ -32,6 +32,13 @@
   const SPAWN_Z = 13;              // mirrored to 50
   const BASE_Z0 = 4, BASE_Z1 = 12, BASE_X0 = 4, BASE_X1 = 91;
 
+  // the two epic lairs sit in the west and east jungle of the blue island
+  const LAIR_R = 4.6;
+  const EPIC_SPOTS = [
+    { id: 'drake', x: 16, z: 25, block: B.STORM, name: 'Cloud Drake' },
+    { id: 'whale', x: 80, z: 25, block: B.BONE, name: 'Skywhale' }
+  ];
+
   const FACES = [
     { n: [1, 0, 0], v: [[1, 0, 0], [1, 0, 1], [1, 1, 1], [1, 1, 0]], s: 0.86, f: 'side' },
     { n: [-1, 0, 0], v: [[0, 0, 1], [0, 0, 0], [0, 1, 0], [0, 1, 1]], s: 0.74, f: 'side' },
@@ -138,6 +145,9 @@
         }
       }
 
+      // ---- the two epic lairs, carved out of the west and east jungle ----
+      for (const spot of EPIC_SPOTS) this.lair(spot);
+
       // ---- bridge across the sky river, at the blue walk level ----
       for (let i = 0; i < LANES.length; i++) {
         const lx = LANES[i];
@@ -155,6 +165,7 @@
           const nz = Math.abs(z - 16.2) / 13.7;
           if (Math.pow(nx, 4) + Math.pow(nz, 4) > 0.94) continue;
           if (isLaneX(x) || (x >= BASE_X0 && x <= BASE_X1)) continue;
+          if (this.nearLair(x, z)) continue;
           const roll = rnd();
           if (roll < 0.045) {
             this.tree(x, z, rnd);
@@ -180,6 +191,42 @@
       }
 
       this.dirty.clear();
+    }
+
+    nearLair(x, z) {
+      for (let i = 0; i < EPIC_SPOTS.length; i++) {
+        const s = EPIC_SPOTS[i];
+        if (Math.hypot(x - s.x, z - s.z) < LAIR_R + 1.4) return true;
+      }
+      return false;
+    }
+
+    /* A round lair floor with a rune ring, two pillars and a crystal garnish.
+       Only the blue side is laid: the epics are neutral, one lair each. */
+    lair(spot) {
+      const r = LAIR_R;
+      for (let dx = -Math.ceil(r); dx <= Math.ceil(r); dx++) {
+        for (let dz = -Math.ceil(r); dz <= Math.ceil(r); dz++) {
+          const d = Math.hypot(dx, dz);
+          if (d > r) continue;
+          const x = spot.x + dx, z = spot.z + dz;
+          this.setBlock(x, -3, z, d > r - 1.3 ? B.MOSS : spot.block, true);
+          for (let y = -2; y <= 5; y++) this.setBlock(x, y, z, 0, true);
+        }
+      }
+      // two pillars framing the entrance, plus crystal studs
+      this.setBlock(spot.x - 4, -2, spot.z + 3, B.STONE, true);
+      this.setBlock(spot.x - 4, -1, spot.z + 3, B.CRYSTAL, true);
+      this.setBlock(spot.x + 4, -2, spot.z + 3, B.STONE, true);
+      this.setBlock(spot.x + 4, -1, spot.z + 3, B.CRYSTAL, true);
+      // crystal studs only on the far half, so the lair reads clearly on approach
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        if (Math.sin(a) < -0.15) continue;
+        const x = spot.x + Math.round(Math.cos(a) * (r - 0.4));
+        const z = spot.z + Math.round(Math.sin(a) * (r - 0.4));
+        this.setBlock(x, -2, z, B.CRYSTAL, true);
+      }
     }
 
     tree(x, z, rnd) {
@@ -399,6 +446,7 @@
   UL.WORLD = {
     SX, SZ, Y0, Y1, SY, CHUNK,
     WALK_BLUE, WALK_RED, RIVER, RIVER_UP, RIVER_DOWN,
-    LANES, LANE_HALF, TOWER_Z, CORE_Z, SPAWN_Z, MIRROR_Y
+    LANES, LANE_HALF, TOWER_Z, CORE_Z, SPAWN_Z, MIRROR_Y,
+    EPIC_SPOTS, LAIR_R
   };
 })(window.UL = window.UL || {});

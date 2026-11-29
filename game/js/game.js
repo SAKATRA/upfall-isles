@@ -11,38 +11,214 @@
     kiki: {
       name: 'KIKI', title: 'STORM FOX', color: 0x8b6bff, accent: 0xd9ccff,
       hp: 620, speed: 6.6, dmg: 20, range: 8.5, ability: 'orb',
-      abilityName: 'STORM ORB', abilityCd: 4.5
+      abilityName: 'STORM ORB', abilityCd: 4.5,
+      blurb: 'Ranged mage. Hurls a storm orb, dashes on a gust, and breaks the sky river\'s rule.'
+    },
+    bara: {
+      name: 'BARA', title: 'WIND SWORD', color: 0x2fbf9f, accent: 0xc6fff2,
+      hp: 780, speed: 7.1, dmg: 36, range: 3.6, ability: 'gale',
+      abilityName: 'GALE CUT', abilityCd: 5.2,
+      blurb: 'Melee duelist. Carves a wide wind arc through everything in front of her and rides the gust forward.'
+    },
+    leto: {
+      name: 'LETO', title: 'POWDER KID', color: 0xff8f3a, accent: 0xffe2c1,
+      hp: 560, speed: 6.2, dmg: 26, range: 9.2, ability: 'bomb',
+      abilityName: 'BOOM ROCKET', abilityCd: 6.0,
+      blurb: 'Ranged marksman. Fires a powder rocket that bursts for splash damage across a whole minion wave.'
     }
   };
 
+  /* ---------------- particles ---------------- */
+  /* One pooled Points cloud: every impact, flip, buff and pickup feeds it. */
+  class ParticleField {
+    constructor(game, max) {
+      this.max = max || 460;
+      this.pos = new Float32Array(this.max * 3);
+      this.col = new Float32Array(this.max * 3);
+      this.vel = new Float32Array(this.max * 3);
+      this.life = new Float32Array(this.max);
+      this.total = new Float32Array(this.max);
+      this.cursor = 0;
+      for (let i = 0; i < this.max; i++) this.pos[i * 3 + 1] = -999;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+      this.points = new THREE.Points(geo, new THREE.PointsMaterial({
+        size: 0.19, vertexColors: true, transparent: true, opacity: 0.92,
+        depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
+      }));
+      this.points.frustumCulled = false;
+      game.scene.add(this.points);
+    }
+
+    burst(pos, color, count, opts) {
+      opts = opts || {};
+      const spread = opts.spread === undefined ? 5.5 : opts.spread;
+      const up = opts.up === undefined ? 2.4 : opts.up;
+      const life = opts.life === undefined ? 0.55 : opts.life;
+      const size = opts.size === undefined ? 1 : opts.size;
+      const r = ((color >> 16) & 255) / 255;
+      const g = ((color >> 8) & 255) / 255;
+      const b = (color & 255) / 255;
+      for (let n = 0; n < count; n++) {
+        const i = this.cursor;
+        this.cursor = (this.cursor + 1) % this.max;
+        const a = Math.random() * Math.PI * 2;
+        const v = spread * (0.35 + Math.random() * 0.65) * size;
+        this.pos[i * 3] = pos.x + (Math.random() - 0.5) * 0.5;
+        this.pos[i * 3 + 1] = pos.y + (Math.random() - 0.5) * 0.5;
+        this.pos[i * 3 + 2] = pos.z + (Math.random() - 0.5) * 0.5;
+        this.vel[i * 3] = Math.cos(a) * v;
+        this.vel[i * 3 + 1] = up * (0.4 + Math.random() * 0.9);
+        this.vel[i * 3 + 2] = Math.sin(a) * v;
+        this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
+        this.life[i] = this.total[i] = life * (0.65 + Math.random() * 0.6);
+      }
+      this.points.geometry.attributes.position.needsUpdate = true;
+      this.points.geometry.attributes.color.needsUpdate = true;
+    }
+
+    update(dt) {
+      let live = false;
+      for (let i = 0; i < this.max; i++) {
+        if (this.life[i] <= 0) continue;
+        live = true;
+        this.life[i] -= dt;
+        if (this.life[i] <= 0) { this.pos[i * 3 + 1] = -999; continue; }
+        this.vel[i * 3 + 1] -= 7.5 * dt;
+        this.pos[i * 3] += this.vel[i * 3] * dt;
+        this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
+        this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
+        const k = this.life[i] / this.total[i];
+        this.col[i * 3] *= 0.985;
+        this.col[i * 3 + 1] *= 0.985;
+        this.col[i * 3 + 2] *= 0.985;
+        if (k < 0.35) {
+          this.col[i * 3] *= 0.97;
+          this.col[i * 3 + 1] *= 0.97;
+          this.col[i * 3 + 2] *= 0.97;
+        }
+      }
+      if (live) {
+        this.points.geometry.attributes.position.needsUpdate = true;
+        this.points.geometry.attributes.color.needsUpdate = true;
+      }
+    }
+  }
+
+  /* Everything is synthesised: no audio files anywhere. */
   const Sound = {
     ctx: null,
+    master: null,
+    muted: false,
+    ambientNodes: null,
     init() {
-      if (this.ctx) return;
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+        return;
+      }
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
-        if (AC) this.ctx = new AC();
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.muted ? 0 : 0.9;
+        this.master.connect(this.ctx.destination);
       } catch (e) { this.ctx = null; }
     },
-    tone(freq, dur, type, gain) {
+    setMuted(m) {
+      this.muted = m;
+      if (this.master) this.master.gain.value = m ? 0 : 0.9;
+    },
+    dest() { return this.master || this.ctx.destination; },
+    tone(freq, dur, type, gain, slideTo) {
       if (!this.ctx) return;
       const t = this.ctx.currentTime;
       const o = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       o.type = type || 'sine';
       o.frequency.setValueAtTime(freq, t);
-      o.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.55), t + dur);
+      o.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo || freq * 0.55), t + dur);
       g.gain.setValueAtTime(gain || 0.08, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g); g.connect(this.ctx.destination);
+      o.connect(g); g.connect(this.dest());
       o.start(t); o.stop(t + dur + 0.02);
     },
+    noise(dur, gain, freq, type) {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const len = Math.max(1, Math.floor(this.ctx.sampleRate * dur));
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = type || 'bandpass';
+      filter.frequency.value = freq || 900;
+      filter.Q.value = 0.8;
+      const g = this.ctx.createGain();
+      g.gain.value = gain || 0.12;
+      src.connect(filter); filter.connect(g); g.connect(this.dest());
+      src.start(t);
+    },
+    chord(freqs, dur, gain, type) {
+      for (let i = 0; i < freqs.length; i++) this.tone(freqs[i], dur, type, (gain || 0.06) / freqs.length, freqs[i] * 0.98);
+    },
+    ambient(on) {
+      if (!this.ctx) return;
+      if (on && !this.ambientNodes) {
+        const t = this.ctx.currentTime;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.0001;
+        g.gain.exponentialRampToValueAtTime(0.05, t + 3);
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 420;
+        const oscs = [110, 164.81, 220].map((f, i) => {
+          const o = this.ctx.createOscillator();
+          o.type = i === 2 ? 'triangle' : 'sine';
+          o.frequency.value = f;
+          o.detune.value = (i - 1) * 7;
+          const og = this.ctx.createGain();
+          og.gain.value = 0.34;
+          o.connect(og); og.connect(filter);
+          o.start(t);
+          return o;
+        });
+        const lfo = this.ctx.createOscillator();
+        const lg = this.ctx.createGain();
+        lfo.frequency.value = 0.07;
+        lg.gain.value = 120;
+        lfo.connect(lg); lg.connect(filter.frequency);
+        lfo.start(t);
+        filter.connect(g); g.connect(this.dest());
+        this.ambientNodes = { oscs, g, lfo };
+      } else if (!on && this.ambientNodes) {
+        const a = this.ambientNodes;
+        this.ambientNodes = null;
+        const t = this.ctx.currentTime;
+        a.g.gain.cancelScheduledValues(t);
+        a.g.gain.setValueAtTime(a.g.gain.value || 0.05, t);
+        a.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        a.oscs.forEach((o) => { try { o.stop(t + 0.7); } catch (e) {} });
+        try { a.lfo.stop(t + 0.7); } catch (e) {}
+      }
+    },
     hit() { this.tone(220, 0.09, 'square', 0.05); },
-    break_() { this.tone(150, 0.1, 'sawtooth', 0.05); },
+    break_() { this.noise(0.16, 0.1, 700, 'bandpass'); },
     place() { this.tone(320, 0.08, 'square', 0.04); },
-    flip() { this.tone(600, 0.45, 'sine', 0.09); },
-    win() { this.tone(520, 0.7, 'triangle', 0.1); },
-    lose() { this.tone(150, 0.9, 'sawtooth', 0.1); }
+    flip() { this.tone(300, 0.5, 'sine', 0.1, 900); this.noise(0.5, 0.06, 1400, 'highpass'); },
+    cast() { this.tone(620, 0.26, 'triangle', 0.07, 260); },
+    slash() { this.noise(0.22, 0.13, 2400, 'highpass'); this.tone(760, 0.18, 'sawtooth', 0.04, 320); },
+    boom() { this.noise(0.45, 0.2, 380, 'lowpass'); this.tone(130, 0.35, 'sawtooth', 0.09, 60); },
+    coin() { this.tone(880, 0.1, 'triangle', 0.06); setTimeout(() => this.tone(1320, 0.16, 'triangle', 0.05), 70); },
+    recall() { this.tone(420, 1.2, 'sine', 0.05, 780); },
+    roar() { this.noise(0.9, 0.18, 220, 'lowpass'); this.tone(70, 0.9, 'sawtooth', 0.09, 46); },
+    buff() { this.chord([392, 494, 587, 784], 1.1, 0.11, 'triangle'); },
+    death() { this.tone(90, 1.0, 'sawtooth', 0.1, 42); this.noise(0.8, 0.1, 300, 'lowpass'); },
+    win() { this.chord([523, 659, 784, 1046], 1.3, 0.12, 'triangle'); },
+    lose() { this.tone(150, 1.2, 'sawtooth', 0.1, 55); }
   };
 
   /* player as a targetable pseudo-unit */
@@ -94,6 +270,18 @@
       this.flipAxis = new THREE.Vector3(0, 0, 1);
       this.hudDirty = true;
       this.overlay = false;
+
+      // stage 2 state: hero buffs, team score, epics, pickups and UX
+      this.buffs = { drake: false, whaleT: 0 };
+      this.score = { blue: 0, red: 0 };
+      this.cs = 0;
+      this.pickups = [];
+      this.pending = [];
+      this.epics = [];
+      this.rival = null;
+      this.muted = false;
+      this._buffSig = '';
+      this.particles = new ParticleField(this);
 
       this.buildSky();
       this.world = new UL.World(this.scene);
@@ -168,7 +356,11 @@
         cdQ: $('cdQ'), cdDash: $('cdDash'), skillQ: $('skillQ'), skillDash: $('skillShift'),
         toast: $('toast'), minimap: $('minimap'),
         endTag: $('endTag'), endTitle: $('endTitle'), endSub: $('endSub'),
-        endTime: $('endTime'), endKills: $('endKills'), endGold: $('endGold'), endBlocks: $('endBlocks')
+        endTime: $('endTime'), endKills: $('endKills'), endGold: $('endGold'), endBlocks: $('endBlocks'),
+        scoreText: $('scoreText'), cs: $('cs'), buffs: $('buffs'), endCs: $('endCs'),
+        recall: $('recall'), recallFill: $('recallFill'), recallText: $('recallText'),
+        dead: $('dead'), deadTimer: $('deadTimer'), muteTag: $('muteTag'),
+        epicTag: $('epicTag')
       };
       this.mm = this.dom.minimap.getContext('2d');
       this.dom.timer.parentElement.style.opacity = 1;
@@ -254,6 +446,8 @@
         }
         if (e.code === 'KeyQ') this.useAbility();
         if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') this.dash();
+        if (e.code === 'KeyB') this.recall();
+        if (e.code === 'KeyM') this.toggleMute();
         if (e.code === 'Space') e.preventDefault();
       });
       window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
@@ -325,6 +519,15 @@
       this.projectiles = [];
       for (const e of this.effects) { this.scene.remove(e.mesh); }
       this.effects = [];
+      for (const pk of this.pickups) pk.kill();
+      this.pickups = [];
+      this.pending = [];
+      this.rival = null;
+      this.epics = [];
+      this.buffs = { drake: false, whaleT: 0 };
+      this.score = { blue: 0, red: 0 };
+      this.cs = 0;
+      this._buffSig = '';
 
       this.player = this.makePlayer(champId);
       this.playerUnit = new PlayerUnit(this);
@@ -342,12 +545,23 @@
         this.units.push(t1, t2);
       }
 
+      // the enemy champion holds mid, and the epics wait in their lairs
+      this.rival = new UL.RivalChamp(this);
+      this.units.push(this.rival);
+      for (const spot of W.EPIC_SPOTS) {
+        const epic = new UL.EpicMonster(this, spot);
+        this.epics.push(epic);
+        this.units.push(epic);
+      }
+
       this.gold = 0; this.kills = 0; this.blockScore = 0;
+      this.cs = 0; this.score = { blue: 0, red: 0 };
       this.time = 0; this.waveNo = 0; this.waveTimer = 6;
       this.flipAnim = 0;
       this.overlay = false;
       this.state = 'playing';
       this.allowLock = true;
+      Sound.ambient(true);
 
       const p = this.player;
       this.dom.champName.textContent = p.champ.name + ' · ' + p.champ.title;
@@ -364,6 +578,7 @@
 
     toTitle() {
       this.state = 'title';
+      Sound.ambient(false);
       this.dom.hud.classList.add('hidden');
       document.getElementById('title').classList.remove('hidden');
       document.getElementById('pause').classList.add('hidden');
@@ -375,6 +590,7 @@
     pauseGame() {
       if (this.state !== 'playing') return;
       this.state = 'paused';
+      Sound.ambient(false);
       document.getElementById('pause').classList.remove('hidden');
       if (document.pointerLockElement) document.exitPointerLock();
       this.allowLock = false;
@@ -384,6 +600,8 @@
       if (this.state !== 'paused') return;
       document.getElementById('pause').classList.add('hidden');
       this.state = 'playing';
+      Sound.init();
+      Sound.ambient(true);
       this.allowLock = true;
       this.lockPointer();
       this.clock.getDelta();
@@ -406,6 +624,8 @@
       d.endKills.textContent = String(this.kills);
       d.endGold.textContent = String(this.gold);
       d.endBlocks.textContent = String(this.blockScore);
+      if (d.endCs) d.endCs.textContent = String(this.cs);
+      Sound.ambient(false);
       if (win) Sound.win(); else Sound.lose();
     }
 
@@ -464,6 +684,8 @@
       if (!p.alive || this.state !== 'playing') return;
       p.hp -= n;
       p.damaged = 0.6;
+      if (p.recallT > 0) this.cancelRecall('RECALL INTERRUPTED');
+      this.particles.burst(this.eyePos(), 0xff6a4d, 5, { spread: 2.2, up: 1.2, life: 0.35 });
       if (p.hp <= 0) {
         p.hp = 0;
         this.killPlayer();
@@ -476,8 +698,10 @@
       p.respawn = 7;
       this.playerUnit.alive = false;
       p.recallT = 0;
+      this.score.red += 1;
+      this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0xffb08f, 26, { spread: 6, up: 3.5, life: 0.8 });
       this.toast('YOU FELL — RESPAWNING AT THE CORE');
-      Sound.hit();
+      Sound.death();
     }
 
     respawnPlayer() {
@@ -490,6 +714,7 @@
       p.yaw = 0;
       this.playerUnit.alive = true;
       this.flipAnim = 0;
+      this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0x9fe9ff, 24, { spread: 3.5, up: 3, life: 0.6 });
       this.syncCamera();
       this.toast('BACK IN THE FIGHT');
     }
@@ -503,6 +728,7 @@
       this.dom.grav.classList.remove('flash');
       void this.dom.grav.offsetWidth;
       this.dom.grav.classList.add('flash');
+      this.particles.burst(this.eyePos(), 0xdff6ff, 30, { spread: 7, up: 2.5, life: 0.8, size: 1.3 });
       Sound.flip();
     }
 
@@ -527,8 +753,9 @@
       if (this.keys.KeyA) { mx -= right.x; mz -= right.z; }
       const ml = Math.hypot(mx, mz);
       if (ml > 0) { mx /= ml; mz /= ml; }
+      if (p.recallT > 0 && (ml > 0 || this.keys.Space)) this.cancelRecall('RECALL INTERRUPTED');
 
-      const speed = p.champ.speed * (p.recallT > 0 ? 0 : 1);
+      const speed = p.champ.speed * (p.recallT > 0 ? 0 : 1) * (this.buffs.drake ? 1.08 : 1);
       const targetX = mx * speed, targetZ = mz * speed;
       const accel = Math.min(1, dt * 14);
       p.vel.x += (targetX - p.vel.x) * accel;
@@ -567,14 +794,21 @@
       if (p.damaged > 0) p.damaged -= dt;
 
       if (p.recallT > 0) {
-        p.recallT -= dt;
+        p.recallT = Math.max(0, p.recallT - dt);
+        p.recallFx = (p.recallFx || 0) + dt;
+        if (p.recallFx > 0.16) {
+          p.recallFx = 0;
+          this.particles.burst(new THREE.Vector3(p.pos.x + (Math.random() - 0.5) * 1.4, p.pos.y + Math.random() * 1.6, p.pos.z + (Math.random() - 0.5) * 1.4), 0xffe6a6, 2, { spread: 0.6, up: 2.6, life: 0.55 });
+        }
         if (p.recallT <= 0) {
           p.pos.set(48, W.WALK_BLUE, 11);
           p.vel.set(0, 0, 0);
           p.gravUp = 1;
           this.flipAnim = 0;
-          p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.45);
+          p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.55);
+          this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0xffe6a6, 30, { spread: 4.5, up: 4, life: 0.7 });
           this.toast('RECALLED TO THE CORE');
+          Sound.tone(660, 0.3, 'triangle', 0.07);
         }
       }
 
@@ -665,19 +899,19 @@
       const target = this.attackTarget();
       if (target) {
         p.recallT = 0;
-        const dmg = p.champ.dmg;
+        const dmg = this.playerDamage(p.champ.dmg);
         if (p.champ.range > 5) {
           this.launchProjectile({
             from: this.eyePos(),
             target: target, speed: p.champ.range > 8 ? 40 : 30,
-            dmg: dmg, team: 'blue', color: p.champ.accent, radius: 0.16
+            dmg: dmg, team: 'blue', color: p.champ.accent, radius: p.champ.ability === 'bomb' ? 0.2 : 0.16
           });
         } else {
           target.takeDamage(dmg, this.playerUnit);
           this.impact(new THREE.Vector3(target.pos.x, target.pos.y + 1, target.pos.z), 'blue');
+          this.particles.burst(new THREE.Vector3(target.pos.x, target.pos.y + 1, target.pos.z), p.champ.accent, 8, { spread: 2.6, up: 1.6, life: 0.35 });
           Sound.hit();
         }
-        this.gold += 2;
         return;
       }
 
@@ -687,7 +921,7 @@
         this.world.setBlock(hit.x, hit.y, hit.z, 0);
         this.blocksMined = (this.blocksMined || 0) + 1;
         this.blockScore += 1;
-        this.gold += 1;
+        this.particles.burst(new THREE.Vector3(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5), id === B.CRYSTAL ? 0x9fe9ff : 0xb9c3d2, 9, { spread: 2.4, up: 1.8, life: 0.4 });
         this.impact(new THREE.Vector3(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5), id === B.CRYSTAL ? 'crystal' : 'stone');
         Sound.break_();
       }
@@ -707,6 +941,7 @@
           y + 1 > p.pos.y && y < p.pos.y + p.height) return;
       if (this.world.setBlock(x, y, z, id)) {
         this.blockScore += 1;
+        this.particles.burst(new THREE.Vector3(x + 0.5, y + 0.5, z + 0.5), 0xd9e6f5, 7, { spread: 1.6, up: 1.2, life: 0.3 });
         Sound.place();
       }
     }
@@ -745,7 +980,17 @@
       dir.normalize();
       p.dashVX = dir.x * 21;
       p.dashVZ = dir.z * 21;
+      this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0xb6fff0, 12, { spread: 3, up: 0.8, life: 0.35 });
       Sound.tone(520, 0.12, 'triangle', 0.05);
+    }
+
+    /* Drake's Stormcharge: a permanent boost to every hit the hero lands. */
+    damageMul() {
+      return this.buffs.drake ? 1.25 : 1;
+    }
+
+    playerDamage(base) {
+      return Math.round(base * this.damageMul());
     }
 
     useAbility() {
@@ -760,29 +1005,40 @@
       if (c.ability === 'orb') {
         this.launchProjectile({
           from: eye.clone().addScaledVector(dir, 0.8), dir: dir,
-          speed: 30, dmg: 70, team: 'blue', color: 0xc9b4ff, radius: 0.42, ttl: 1.6
+          speed: 30, dmg: this.playerDamage(70), team: 'blue', color: 0xc9b4ff, radius: 0.42, ttl: 1.6
         });
-        Sound.tone(700, 0.22, 'triangle', 0.06);
+        this.particles.burst(eye.clone().addScaledVector(dir, 0.9), 0xc9b4ff, 12, { spread: 2, up: 1.5, life: 0.4 });
+        Sound.cast();
         this.toast('STORM ORB');
-      } else if (c.ability === 'dash') {
-        const far = eye.clone().addScaledVector(dir, 7);
-        for (const u of this.units) {
-          if (!u.alive || u.team === 'blue') continue;
-          if (Math.hypot(u.pos.x - far.x, u.pos.z - far.z) < 3.4) {
-            u.takeDamage(85, this.playerUnit);
-            this.impact(new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z), 'wind');
-          }
+      } else if (c.ability === 'gale') {
+        // a wide arc of wind: everything in front of Bara takes the cut
+        const fwd = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw)).normalize();
+        let hits = 0;
+        for (const u of this.units.slice()) {
+          if (!u.alive || u.team === 'blue' || u === this.playerUnit) continue;
+          const dx = u.pos.x - p.pos.x, dz = u.pos.z - p.pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 6.2 || Math.abs(u.pos.y - p.pos.y) > 9) continue;
+          if (d > 0.1 && (dx * fwd.x + dz * fwd.z) / d < 0.2) continue;
+          u.takeDamage(this.playerDamage(96), this.playerUnit);
+          this.particles.burst(new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z), 0xb6fff0, 10, { spread: 3, up: 2, life: 0.45 });
+          hits++;
         }
-        p.pos.addScaledVector(dir, 5.2);
-        p.vel.set(dir.x * 6, p.gravUp * 2, dir.z * 6);
-        Sound.tone(480, 0.2, 'sawtooth', 0.05);
-        this.toast('GALE STEP');
+        for (let i = 0; i < 9; i++) {
+          const a = p.yaw + (i / 8 - 0.5) * 1.7;
+          this.particles.burst(new THREE.Vector3(p.pos.x + Math.sin(a) * (2 + i * 0.35), p.pos.y + 1.1, p.pos.z + Math.cos(a) * (2 + i * 0.35)), 0xc6fff2, 4, { spread: 1.6, up: 0.7, life: 0.5 });
+        }
+        p.pos.addScaledVector(fwd, 1.6);
+        p.vel.x += fwd.x * 4; p.vel.z += fwd.z * 4;
+        Sound.slash();
+        this.toast(hits > 0 ? 'GALE CUT · ' + hits + ' HIT' : 'GALE CUT');
       } else {
         this.launchProjectile({
           from: eye.clone().addScaledVector(dir, 0.8), dir: dir,
-          speed: 18, dmg: 45, team: 'blue', color: 0xffcf6b, radius: 0.34, ttl: 1.8, splash: 4
+          speed: 24, dmg: this.playerDamage(82), team: 'blue', color: 0xffb066, radius: 0.38, ttl: 1.7, splash: 4.4
         });
-        Sound.tone(260, 0.25, 'square', 0.05);
+        this.particles.burst(eye.clone().addScaledVector(dir, 0.9), 0xffd9a0, 14, { spread: 2.4, up: 1.2, life: 0.4 });
+        Sound.tone(180, 0.28, 'square', 0.07, 90);
         this.toast('BOOM ROCKET');
       }
     }
@@ -790,8 +1046,23 @@
     recall() {
       const p = this.player;
       if (!p.alive || p.recallT > 0) return;
-      p.recallT = 2.5;
-      this.toast('RECALLING IN 2.5s');
+      p.recallT = 3.0;
+      p.recallFx = 0;
+      this.toast('RECALLING — 3s · DO NOT MOVE');
+      Sound.recall();
+    }
+
+    cancelRecall(msg) {
+      const p = this.player;
+      if (p.recallT <= 0) return;
+      p.recallT = 0;
+      if (msg) this.toast(msg);
+    }
+
+    toggleMute() {
+      this.muted = !this.muted;
+      Sound.setMuted(this.muted);
+      this.toast(this.muted ? 'SOUND OFF' : 'SOUND ON');
     }
 
     /* ---------------- combat plumbing ---------------- */
@@ -813,13 +1084,14 @@
     }
 
     attack(src, tgt) {
-      const ranged = src.kind === 'champ' || (src.kind === 'minion' && src.type === 'caster');
+      const ranged = src.kind === 'champ' || src.kind === 'epic' || (src.kind === 'minion' && src.type === 'caster');
+      const color = src.team === 'blue' ? 0xaee6ff : (src.team === 'neutral' ? 0xffe6a6 : 0xffc0a4);
       if (ranged) {
         this.launchProjectile({
-          from: new THREE.Vector3(src.pos.x, src.pos.y + 1.1, src.pos.z),
-          target: tgt, speed: src.kind === 'champ' ? 34 : 26,
+          from: new THREE.Vector3(src.pos.x, src.pos.y + (src.kind === 'epic' ? 2.2 : 1.1), src.pos.z),
+          target: tgt, speed: src.kind === 'champ' || src.kind === 'epic' ? 34 : 26,
           dmg: src.dmg, team: src.team,
-          color: src.team === 'blue' ? 0xaee6ff : 0xffc0a4, radius: 0.16
+          color: color, radius: src.kind === 'epic' ? 0.34 : 0.16
         });
       } else {
         tgt.takeDamage(src.dmg, src);
@@ -834,6 +1106,8 @@
       for (const u of this.units) {
         if (!u.alive || u.team === unit.team) continue;
         if (u === this.playerUnit && !this.player.alive) continue;
+        // epics are hero business: minions and towers keep to the lanes
+        if (u.kind === 'epic' && unit.kind !== 'champ') continue;
         const dx = u.pos.x - unit.pos.x, dz = u.pos.z - unit.pos.z;
         const d = Math.hypot(dx, dz);
         if (d > range || Math.abs(u.pos.y - py) > 14) continue;
@@ -847,20 +1121,111 @@
     onUnitDeath(u, killer) {
       const idx = this.units.indexOf(u);
       if (idx >= 0) this.units.splice(idx, 1);
+      const pos = new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z);
+
+      if (u.kind === 'epic') {
+        this.grantEpic(u.type, pos);
+        this.kills += 1;
+        this.score.blue += 1;
+        this.gold += 250;
+        this.particles.burst(pos, u.type === 'drake' ? 0x9fe9ff : 0xfff0c0, 44, { spread: 8, up: 4.5, life: 1.1, size: 1.4 });
+        this.impact(pos, 'crystal');
+        return;
+      }
+
       if (u.kind === 'minion') {
         this.gold += u.gold || 10;
-        if (killer && killer.team === 'blue') this.kills += 1;
+        if (killer && killer.team === 'blue') this.cs += 1;
+        this.particles.burst(pos, u.team === 'blue' ? 0x6fc6ff : 0xff8a6a, 8, { spread: 2.4, up: 1.6, life: 0.4 });
       } else if (u.kind === 'champ') {
-        this.gold += 120;
+        this.gold += u.gold || 180;
         this.kills += 1;
+        this.score.blue += 1;
+        this.particles.burst(pos, 0xffb08f, 30, { spread: 5, up: 3.4, life: 0.9 });
+        if (u === this.rival) {
+          this.toast('VESKA FELL — SHE RETURNS IN 28s');
+          this.pending.push({ t: 28, fn: () => this.spawnRival() });
+        }
       } else if (u.kind === 'tower') {
         this.gold += 180;
         this.kills += 1;
+        this.score.blue += 1;
+        this.particles.burst(pos, 0xffd27a, 30, { spread: 5, up: 3, life: 0.9 });
         this.toast('TOWER DESTROYED');
       } else if (u.kind === 'core') {
         this.endGame(u.team === 'red', 'THE SKYWARD CORE HAS FALLEN');
       }
-      this.impact(new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z), u.team === 'blue' ? 'blue' : 'red');
+      this.impact(pos, u.team === 'blue' ? 'blue' : 'red');
+    }
+
+    /* ---------------- epic rewards ---------------- */
+    grantEpic(type, pos) {
+      if (type === 'drake') {
+        this.buffs.drake = true;
+        this.toast('STORMCHARGE · +25% DAMAGE, PERMANENT');
+        this.pickups.push(new UL.Pickup(this, pos, 0x9fe9ff));
+        Sound.buff();
+      } else {
+        this.buffs.whaleT = 90;
+        for (const u of this.units) if (u.kind === 'minion' && u.team === 'blue') this.applyWhale(u);
+        this.toast('SKYWHALE ROAR · MINIONS RALLIED 90s');
+        this.pickups.push(new UL.Pickup(this, pos, 0xfff0c0));
+        Sound.buff();
+      }
+      Sound.roar();
+      this.particles.burst(pos, type === 'drake' ? 0xc9f2ff : 0xffe6a6, 24, { spread: 5, up: 5, life: 1.0 });
+    }
+
+    applyWhale(m) {
+      if (m.whaled) return;
+      m.whaled = true;
+      m.maxHp = Math.round(m.maxHp * 1.6);
+      m.hp = m.maxHp;
+      m.dmg = Math.round(m.dmg * 1.5);
+      m.updateBar();
+    }
+
+    collectCrystal(pickup) {
+      if (pickup.dead) return;
+      pickup.kill();
+      const p = this.player;
+      p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4);
+      if (pickup.color === 0xfff0c0) this.buffs.whaleT = Math.max(this.buffs.whaleT, 30);
+      this.gold += 175;
+      this.particles.burst(pickup.pos, pickup.color, 22, { spread: 3.6, up: 3, life: 0.7 });
+      this.toast('SKY SHARD · +175 GOLD · HEALED');
+      Sound.coin();
+    }
+
+    spawnRival() {
+      if (this.state !== 'playing') return;
+      const rival = new UL.RivalChamp(this);
+      this.rival = rival;
+      this.units.push(rival);
+      this.toast('VESKA HAS RETURNED TO MID');
+    }
+
+    /* per-frame work for buffs, epics' shards and respawn timers */
+    updateField(dt) {
+      this.gold += dt * 2.2;
+      if (this.buffs.whaleT > 0) {
+        this.buffs.whaleT = Math.max(0, this.buffs.whaleT - dt);
+        if (this.buffs.whaleT === 0) this.toast('SKYWHALE ROAR FADED');
+      }
+      for (let i = this.pickups.length - 1; i >= 0; i--) {
+        const pk = this.pickups[i];
+        pk.update(dt);
+        if (pk.dead) this.pickups.splice(i, 1);
+      }
+      for (let i = this.pending.length - 1; i >= 0; i--) {
+        const job = this.pending[i];
+        job.t -= dt;
+        if (job.t <= 0) {
+          this.pending.splice(i, 1);
+          job.fn();
+        }
+      }
+      this.particles.update(dt);
     }
 
     /* ---------------- waves ---------------- */
@@ -872,7 +1237,9 @@
         for (const type of types) {
           for (const team of ['blue', 'red']) {
             if (this.units.filter((u) => u.kind === 'minion').length > 86) continue;
-            this.units.push(new UL.Minion(this, team, lane, type));
+            const m = new UL.Minion(this, team, lane, type);
+            if (team === 'blue' && this.buffs.whaleT > 0) this.applyWhale(m);
+            this.units.push(m);
           }
         }
       }
@@ -894,13 +1261,15 @@
       d.timer.textContent = this.clockText();
       const next = Math.max(0, Math.ceil(this.waveTimer));
       d.waveLabel.textContent = 'WAVE ' + (this.waveNo + 1) + ' IN ' + next + 's';
+      d.scoreText.textContent = this.score.blue + ' — ' + this.score.red;
 
       const bc = this.blueCore, rc = this.redCore;
       if (bc) d.coreBlue.style.width = Math.max(0, (bc.hp / bc.maxHp) * 100).toFixed(1) + '%';
       if (rc) d.coreRed.style.width = Math.max(0, (rc.hp / rc.maxHp) * 100).toFixed(1) + '%';
 
       d.kills.textContent = String(this.kills);
-      d.gold.textContent = String(this.gold);
+      d.gold.textContent = String(Math.floor(this.gold));
+      d.cs.textContent = String(this.cs);
       d.blocks.textContent = String(this.blockScore);
 
       d.selfHp.style.width = Math.max(0, (p.hp / p.maxHp) * 100).toFixed(1) + '%';
@@ -915,6 +1284,32 @@
       d.skillQ.classList.toggle('cool', p.abilityCd > 0);
       d.cdDash.textContent = p.dashCd > 0 ? p.dashCd.toFixed(1) + 's' : 'DASH';
       d.skillDash.classList.toggle('cool', p.dashCd > 0);
+
+      // buff chips: only rebuilt when their text changes
+      const whale = Math.ceil(this.buffs.whaleT);
+      const sig = (this.buffs.drake ? 'd' : '') + ':' + whale;
+      if (sig !== this._buffSig) {
+        this._buffSig = sig;
+        d.buffs.innerHTML = (this.buffs.drake ? '<i class="buff drake">STORMCHARGE</i>' : '') +
+          (whale > 0 ? '<i class="buff whale">SKYWHALE ' + whale + 's</i>' : '');
+      }
+
+      const ch = p.recallT > 0;
+      d.recall.classList.toggle('show', ch);
+      if (ch) d.recallFill.style.width = Math.max(0, Math.min(100, (1 - p.recallT / 3) * 100)).toFixed(1) + '%';
+
+      d.dead.classList.toggle('show', !p.alive);
+      if (!p.alive) d.deadTimer.textContent = 'RESPAWN IN ' + Math.ceil(p.respawn) + 's';
+
+      d.muteTag.classList.toggle('off', this.muted);
+
+      let near = null;
+      for (const e of this.epics) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z) < 17) { near = e; break; }
+      }
+      d.epicTag.classList.toggle('show', !!near);
+      if (near) d.epicTag.textContent = near.name.toUpperCase() + ' · EPIC';
 
       this.drawMinimap();
     }
@@ -960,6 +1355,30 @@
         g.arc(c.pos.x * sx, c.pos.z * sz, 4, 0, Math.PI * 2);
         g.fill();
       }
+      // epic lairs, the warden and loose shards
+      for (const e of this.epics) {
+        if (!e.alive) continue;
+        g.fillStyle = '#ffe6a6';
+        g.beginPath();
+        g.arc(e.pos.x * sx, e.pos.z * sz, 4.2, 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = 'rgba(255,230,166,0.55)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.arc(e.pos.x * sx, e.pos.z * sz, 7, 0, Math.PI * 2);
+        g.stroke();
+      }
+      for (const pk of this.pickups) {
+        g.fillStyle = '#d8fbff';
+        g.fillRect(pk.pos.x * sx - 1.5, pk.pos.z * sz - 1.5, 3.2, 3.2);
+      }
+      if (this.rival && this.rival.alive) {
+        g.fillStyle = '#ff6a4d';
+        g.beginPath();
+        g.arc(this.rival.pos.x * sx, this.rival.pos.z * sz, 4, 0, Math.PI * 2);
+        g.fill();
+      }
+
       // units
       for (const u of this.units) {
         if (!u.alive || u.kind !== 'minion') continue;
@@ -1001,12 +1420,14 @@
 
       if (this.state === 'paused' || this.state === 'over') {
         this.world.flushDirty();
+        this.particles.update(dt * 0.25);
         return;
       }
 
       this.time += dt;
       this.updatePlayer(dt);
       this.updateWaves(dt);
+      this.updateField(dt);
 
       for (let i = this.units.length - 1; i >= 0; i--) {
         const u = this.units[i];
@@ -1041,69 +1462,90 @@
       if (name === 'cover') {
         this.state = 'title';
         document.getElementById('title').classList.remove('hidden');
+        this.dom.hud.classList.add('hidden');
         this.allowLock = false;
-        this.selectChamp('kiki');
+        this.selectChamp('bara');
         this.titleTime = 14;
         return;
       }
       this.suppressLock = true;
-      this.start('kiki');
+      this.start(name === 'epic' ? 'leto' : 'bara');
       this.suppressLock = false;
 
-      if (name === 'overview') {
-        // a spectator frame: the whole twin-island map and the sky river between them
-        this.state = 'paused';
-        this.camera.up.set(0, 1, 0);
-        this.camera.position.set(-26, 16, 12);
-        this.camera.lookAt(48, 7, 36);
-        this.gold = 1280; this.kills = 5; this.blockScore = 34;
-        this.time = 254;
-        this.spawnWave();
-        this.updateHud();
-      } else if (name === 'battle') {
-        this.player.pos.set(48, W.WALK_BLUE, 26);
-        this.player.yaw = 0;
-        this.player.pitch = 0.02;
+      if (name === 'battle') {
+        // Bara duels VESKA in mid lane while both waves crash together
+        this.player.pos.set(46, W.WALK_BLUE, 25.5);
+        this.player.yaw = 0.16;
+        this.player.pitch = 0.01;
+        if (this.rival) {
+          this.rival.pos.set(49.5, W.WALK_BLUE, 32.6);
+          this.rival.yaw = Math.PI;
+          this.rival.placeMesh();
+          this.rival.updateBar();
+        }
         const types = ['melee', 'melee', 'caster'];
         for (let i = 0; i < 3; i++) {
           const b = new UL.Minion(this, 'blue', 48 + (i - 1) * 1.5, types[i]);
-          b.pos.set(48 + (i - 1) * 1.5, W.WALK_BLUE, 29 + i * 0.6);
+          b.pos.set(47 + (i - 1) * 1.6, W.WALK_BLUE, 28 + i * 0.7);
+          b.placeMesh();
           b.updateBar();
           this.units.push(b);
           const r = new UL.Minion(this, 'red', 48 + (i - 1) * 1.5, types[i]);
-          r.pos.set(48 + (i - 1) * 1.5, W.WALK_BLUE, 32 + i * 0.7);
+          r.pos.set(48 + (i - 1) * 1.6, W.WALK_BLUE, 32 + i * 0.7);
+          r.placeMesh();
           r.updateBar();
           this.units.push(r);
+          this.particles.burst(new THREE.Vector3(48 + (i - 1) * 2, W.WALK_BLUE + 1, 31), 0xffd9a0, 6, { spread: 3, up: 2, life: 0.7 });
         }
-        this.waveTimer = 16;
-        this.gold = 480; this.kills = 3; this.blockScore = 27;
-        this.time = 187;
+        this.waveNo = 4; this.waveTimer = 16;
+        this.gold = 1480; this.kills = 5; this.cs = 41; this.blockScore = 27;
+        this.score = { blue: 5, red: 2 };
+        this.buffs.drake = true;
+        this.buffs.whaleT = 54;
+        this._buffSig = '';
+        this.time = 412;
+        this.player.abilityCd = 2.4;
         this.syncCamera();
-      } else if (name === 'flip') {
-        this.player.pos.set(48, W.WALK_RED - 1.6, 40);
-        this.player.gravUp = -1;
-        this.player.yaw = Math.PI;
-        this.player.pitch = 0.16;
-        this.flipAnim = 0;
-        for (let i = 0; i < 3; i++) {
-          const m = new UL.Minion(this, 'blue', 48, i === 2 ? 'caster' : 'melee');
-          m.pos.set(40 + i * 7, W.WALK_BLUE, 27 + i);
-          m.updateBar();
-          this.units.push(m);
+        this.updateHud();
+        this.state = 'paused';
+        this.allowLock = false;
+      } else if (name === 'epic') {
+        // Leto faces the Cloud Drake in its stormstone lair
+        this.player.pos.set(16.5, W.WALK_BLUE, 17.2);
+        this.player.yaw = 0.02;
+        this.player.pitch = 0.14;
+        this.buffs.drake = true;
+        this.buffs.whaleT = 62;
+        this._buffSig = '';
+        const drake = this.epics[0];
+        if (drake) {
+          drake.hp = Math.round(drake.maxHp * 0.62);
+          drake.updateBar();
+          this.particles.burst(new THREE.Vector3(drake.pos.x, drake.pos.y + 2, drake.pos.z), 0x9fe9ff, 16, { spread: 4, up: 3, life: 0.9 });
         }
-        this.waveTimer = 22;
-        this.gold = 960; this.kills = 6; this.blockScore = 41;
-        this.time = 341;
+        this.pickups.push(new UL.Pickup(this, new THREE.Vector3(20.5, W.WALK_BLUE, 23), 0x9fe9ff));
+        this.waveNo = 6; this.waveTimer = 11;
+        this.gold = 2260; this.kills = 8; this.cs = 63; this.blockScore = 44;
+        this.score = { blue: 8, red: 3 };
+        this.time = 536;
         this.syncCamera();
+        this.updateHud();
+        this.state = 'paused';
+        this.allowLock = false;
       } else if (name === 'win') {
         this.player.pos.set(48, W.WALK_BLUE, 21);
         this.player.gravUp = 1;
         this.player.yaw = 0;
         this.player.pitch = 0.06;
         this.syncCamera();
-        this.gold = 2140; this.kills = 11; this.blockScore = 96;
-        this.time = 512;
+        this.gold = 3140; this.kills = 11; this.cs = 96; this.blockScore = 71;
+        this.score = { blue: 11, red: 4 };
+        this.buffs.drake = true;
+        this._buffSig = '';
+        this.time = 612;
+        this.updateHud();
         if (this.redCore) this.redCore.takeDamage(99999, this.playerUnit);
+        this.updateHud();
       }
     }
   }

@@ -24,6 +24,7 @@
     </div>
     <div class="clock">
       <div id="timer">00:00</div>
+      <div class="score" id="scoreText">0 — 0</div>
       <div id="waveLabel">WAVE 1 IN 8s</div>
     </div>
     <div class="grav" id="grav">
@@ -35,10 +36,13 @@
   <div class="hud-side">
     <div class="stat"><span>KILLS</span><b id="kills">0</b></div>
     <div class="stat"><span>GOLD</span><b id="gold">0</b></div>
+    <div class="stat"><span>CS</span><b id="cs">0</b></div>
     <div class="stat"><span>BLOCKS</span><b id="blocks">0</b></div>
   </div>
 
+  <div id="buffs"></div>
   <canvas id="minimap" width="192" height="128"></canvas>
+  <div id="epicTag"></div>
 
   <div class="hud-bottom">
     <div class="self">
@@ -48,10 +52,22 @@
     <div class="hotbar" id="hotbar"></div>
     <div class="skills">
       <div class="skill" id="skillQ"><b>Q</b><span id="cdQ">STORM ORB</span></div>
-      <div class="skill" id="skillShift"><b>SHIFT</b><span id="cdDash">DASH</span></div>
+      <div class="skill small" id="skillShift"><b>SHIFT</b><span id="cdDash">DASH</span></div>
+      <div class="skill small" id="skillB"><b>B</b><span>RECALL</span></div>
     </div>
   </div>
 
+  <div id="recall">
+    <div class="rtrack"><i id="recallFill"></i></div>
+    <span id="recallText">RECALLING — 3s CHANNEL · MOVE OR TAKE DAMAGE TO CANCEL</span>
+  </div>
+
+  <div id="dead">
+    <b>YOU FELL INTO THE SKY RIVER</b>
+    <span id="deadTimer">RESPAWN IN 7s</span>
+  </div>
+
+  <div id="muteTag">M · SOUND</div>
   <div id="crosshair"></div>
   <div id="toast"></div>
 </div>
@@ -60,22 +76,37 @@
 <div id="title" class="screen">
   <div class="vignette"></div>
   <div class="title-inner">
-    <div class="eyebrow">VOXEL MOBA · THREE LANES · ONE SKY RIVER</div>
+    <div class="eyebrow">VOXEL MOBA · THREE LANES · THREE HEROES · ONE SKY RIVER</div>
     <h1>UPFALL<br /><span>LEGENDS</span></h1>
     <p class="tagline">
       Two floating bases face each other across a river of sky.
       Cross the line and gravity turns over — you fall <em>upward</em>
-      onto the enemy island and keep walking.
+      onto the enemy island and keep walking. Win the lanes, take the
+      Cloud Drake and the Skywhale, then shatter the Duskfall Core.
     </p>
 
-    <div class="champ-label">YOUR CHAMPION</div>
+    <div class="champ-label">CHOOSE YOUR HERO</div>
     <div class="cards" id="cards">
       <button class="card sel" data-champ="kiki">
         <div class="portrait kiki"><i></i></div>
         <div class="cname">KIKI</div>
         <div class="ctitle">Storm Fox</div>
-        <div class="cdesc">Ranged mage. Throws a storm orb, dashes on a gust, and breaks the sky river's rule.</div>
+        <div class="cdesc">Ranged mage. Hurls a storm orb, dashes on a gust, and breaks the sky river's rule.</div>
         <div class="cstat"><span>HP 620</span><span>RNG 8.5</span><span>Q STORM ORB</span></div>
+      </button>
+      <button class="card" data-champ="bara">
+        <div class="portrait bara"><i></i></div>
+        <div class="cname">BARA</div>
+        <div class="ctitle">Wind Sword</div>
+        <div class="cdesc">Melee duelist. Carves a wide wind arc through everything in front of her and rides the gust in.</div>
+        <div class="cstat"><span>HP 780</span><span>RNG 3.6</span><span>Q GALE CUT</span></div>
+      </button>
+      <button class="card" data-champ="leto">
+        <div class="portrait leto"><i></i></div>
+        <div class="cname">LETO</div>
+        <div class="ctitle">Powder Kid</div>
+        <div class="cdesc">Ranged marksman. Fires a powder rocket that bursts across a whole minion wave.</div>
+        <div class="cstat"><span>HP 560</span><span>RNG 9.2</span><span>Q BOOM ROCKET</span></div>
       </button>
     </div>
 
@@ -84,7 +115,8 @@
     <div class="controls">
       <span><b>WASD</b> move</span><span><b>MOUSE</b> look</span><span><b>SPACE</b> jump</span>
       <span><b>LMB</b> attack / mine</span><span><b>RMB</b> place block</span><span><b>1-8</b> blocks</span>
-      <span><b>Q</b> storm orb</span><span><b>SHIFT</b> dash</span><span><b>ESC</b> pause</span>
+      <span><b>Q</b> ability</span><span><b>SHIFT</b> dash</span><span><b>B</b> recall</span>
+      <span><b>M</b> mute</span><span><b>ESC</b> pause</span>
     </div>
   </div>
 </div>
@@ -93,7 +125,7 @@
 <div id="pause" class="screen hidden">
   <div class="panel">
     <h2>PAUSED</h2>
-    <p>Click to return to the battle.</p>
+    <p>The sky river holds its breath. Click to return to the battle.</p>
     <button class="start" id="resumeBtn">RESUME</button>
     <button class="ghost" id="quitBtn">ABANDON MATCH</button>
   </div>
@@ -110,6 +142,7 @@
       <div><span>TIME</span><b id="endTime">00:00</b></div>
       <div><span>KILLS</span><b id="endKills">0</b></div>
       <div><span>GOLD</span><b id="endGold">0</b></div>
+      <div><span>CS</span><b id="endCs">0</b></div>
       <div><span>BLOCKS</span><b id="endBlocks">0</b></div>
     </div>
     <button class="start" id="againBtn">PLAY AGAIN</button>

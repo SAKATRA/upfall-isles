@@ -9,7 +9,8 @@
 
   const TEAM = {
     blue: { main: 0x49b7ff, light: 0xa8e4ff, dark: 0x14496f, css: '#4fc3ff' },
-    red: { main: 0xff6a4d, light: 0xffc1a6, dark: 0x7a2411, css: '#ff6a4d' }
+    red: { main: 0xff6a4d, light: 0xffc1a6, dark: 0x7a2411, css: '#ff6a4d' },
+    neutral: { main: 0xffd27a, light: 0xfff0c0, dark: 0x8a5a12, css: '#ffd27a' }
   };
 
   const geoCache = new Map();
@@ -122,7 +123,9 @@
       this.hitTimer = 0;
     }
 
-    get flip() { return this.team === 'red'; }
+    /* Units hang from whichever island they stand under: the red half of the
+       map is mirrored, so a unit's orientation follows its z, not its team. */
+    get flip() { return this.pos.z > W.RIVER; }
 
     placeMesh() {
       if (!this.mesh) return;
@@ -304,6 +307,194 @@
     }
   }
 
+  /* ---------------- the enemy champion ---------------- */
+  /* VESKA holds the middle lane for Duskfall. She pushes when the lane is
+     clear, backs off to her core when hurt, and never chases across the river. */
+  class RivalChamp extends Unit {
+    constructor(game) {
+      super(game, {
+        team: 'red', kind: 'champ', type: 'rival',
+        pos: new THREE.Vector3(48, game.world.walkY(41), 41),
+        hp: 1180, dmg: 32, range: 7.2, speed: 4.5, atkInterval: 1.15,
+        radius: 0.5, height: 1.95, barOffset: 2.4, barWidth: 1.6, yaw: Math.PI
+      });
+      this.name = 'VESKA';
+      this.title = 'DUSK WARDEN';
+      this.gold = 220;
+      this.home = new THREE.Vector3(48, game.world.walkY(41), 41);
+      this.retreat = false;
+      this.mesh = UL.buildChampMesh('veska', 'red');
+      this.placeMesh();
+      game.scene.add(this.mesh);
+      this.updateBar();
+    }
+
+    update(dt) {
+      if (!this.alive) return;
+      super.update(dt);
+
+      const g = this.game;
+      this.hp = Math.min(this.maxHp, this.hp + dt * (this.retreat ? 40 : 3));
+
+      const foe = g.nearestEnemy(this, 11);
+      const low = this.hp < this.maxHp * 0.3;
+      let goal;
+      if (low) {
+        goal = { x: 48, z: 54 };
+        this.retreat = true;
+      } else {
+        if (this.retreat && this.hp > this.maxHp * 0.75) this.retreat = false;
+        goal = foe ? foe.pos : this.home;
+      }
+
+      const dx = goal.x - this.pos.x, dz = goal.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      const hold = foe && !low ? this.range * 0.82 : 0.8;
+      if (d > hold) {
+        const step = Math.min(d - hold, this.speed * dt);
+        this.pos.x += (dx / d) * step;
+        this.pos.z += (dz / d) * step;
+        this.yaw = Math.atan2(dx, dz);
+        this.bobPhase = (this.bobPhase || 0) + dt * 7;
+      }
+      this.pos.x = Math.max(4, Math.min(92, this.pos.x));
+      // the warden guards her own bank: never follow prey into the sky river
+      this.pos.z = Math.max(37.4, Math.min(59, this.pos.z));
+      const wantY = g.world.walkY(this.pos.z);
+      this.pos.y += (wantY - this.pos.y) * Math.min(1, dt * 6);
+
+      if (foe && !low && this.distTo(foe) <= this.range) {
+        this.atkTimer -= dt;
+        if (this.atkTimer <= 0) {
+          this.atkTimer = this.atkInterval;
+          this.yaw = Math.atan2(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
+          g.attack(this, foe);
+        }
+      }
+
+      this.placeMesh();
+      const bob = Math.sin(this.bobPhase || 0) * 0.03;
+      this.mesh.position.y = this.pos.y + (this.flip ? -bob : bob);
+      this.mesh.scale.setScalar(1 + Math.max(0, this.hitTimer) * 1.2);
+      this.updateBar();
+    }
+  }
+
+  /* ---------------- epic monsters ---------------- */
+  const EPIC_STATS = {
+    drake: { hp: 1500, dmg: 44, speed: 2.2, atkInterval: 1.5, radius: 1.5, height: 2.6, barOffset: 4.0, barWidth: 3.0 },
+    whale: { hp: 2600, dmg: 58, speed: 1.6, atkInterval: 1.8, radius: 2.1, height: 3.2, barOffset: 4.8, barWidth: 3.4 }
+  };
+
+  class EpicMonster extends Unit {
+    constructor(game, spot) {
+      const s = EPIC_STATS[spot.id];
+      super(game, {
+        team: 'neutral', kind: 'epic', type: spot.id,
+        pos: new THREE.Vector3(spot.x, game.world.walkY(spot.z), spot.z),
+        hp: s.hp, dmg: s.dmg, range: 3.4, speed: s.speed, atkInterval: s.atkInterval,
+        radius: s.radius, height: s.height, barOffset: s.barOffset, barWidth: s.barWidth
+      });
+      this.name = spot.name;
+      this.home = this.pos.clone();
+      this.leash = 10.5;
+      this.aggroRange = 9.5;
+      this.mesh = UL.buildEpicMesh(spot.id);
+      this.placeMesh();
+      game.scene.add(this.mesh);
+      this.phase = Math.random() * 6;
+      this.updateBar();
+    }
+
+    update(dt) {
+      if (!this.alive) return;
+      super.update(dt);
+      this.phase += dt;
+
+      const g = this.game;
+      let foe = null, best = Infinity;
+      for (const u of g.units) {
+        if (!u.alive || u.team === 'neutral') continue;
+        if (Math.hypot(u.pos.x - this.pos.x, u.pos.z - this.pos.z) > this.aggroRange) continue;
+        if (u.kind === 'minion') continue; // the epics ignore the lane traffic
+        const d = this.distTo(u);
+        if (d < best) { best = d; foe = u; }
+      }
+
+      const fromHome = Math.hypot(this.pos.x - this.home.x, this.pos.z - this.home.z);
+      const goal = foe && fromHome < this.leash ? foe.pos : this.home;
+      const dx = goal.x - this.pos.x, dz = goal.z - this.pos.z;
+      const d = Math.hypot(dx, dz);
+      const hold = foe ? this.range * 0.85 : 0.6;
+      if (d > hold) {
+        const step = Math.min(d - hold, this.speed * dt);
+        this.pos.x += (dx / d) * step;
+        this.pos.z += (dz / d) * step;
+        this.yaw = Math.atan2(dx, dz);
+      }
+      if (!foe && d < 1) this.hp = Math.min(this.maxHp, this.hp + dt * 120);
+
+      if (foe && best <= this.range) {
+        this.atkTimer -= dt;
+        if (this.atkTimer <= 0) {
+          this.atkTimer = this.atkInterval;
+          this.yaw = Math.atan2(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
+          g.attack(this, foe);
+        }
+      }
+
+      this.placeMesh();
+      const bob = Math.sin(this.phase * 1.5) * 0.22;
+      this.mesh.position.y = this.pos.y + bob + (this.type === 'whale' ? 0.5 : 0.2);
+      this.mesh.rotation.z = Math.sin(this.phase * 0.9) * 0.05;
+      this.mesh.scale.setScalar(1 + Math.max(0, this.hitTimer) * 0.35);
+      this.updateBar();
+    }
+  }
+
+  /* ---------------- crystal pickups ---------------- */
+  /* The epics drop a shard: walk over it to heal and bank bonus gold. */
+  class Pickup {
+    constructor(game, pos, color) {
+      this.game = game;
+      this.pos = new THREE.Vector3(pos.x, pos.y + 0.9, pos.z);
+      this.color = color || 0x9fe9ff;
+      this.phase = Math.random() * 6;
+      this.dead = false;
+      this.group = new THREE.Group();
+      const shard = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42),
+        new THREE.MeshLambertMaterial({ color: this.color, emissive: this.color, emissiveIntensity: 0.85 })
+      );
+      shard.scale.set(1, 1.7, 1);
+      this.group.add(shard);
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.85, 10, 8),
+        new THREE.MeshBasicMaterial({ color: this.color, transparent: true, opacity: 0.16, depthWrite: false })
+      );
+      this.group.add(halo);
+      this.group.position.copy(this.pos);
+      game.scene.add(this.group);
+    }
+
+    update(dt) {
+      if (this.dead) return;
+      this.phase += dt;
+      this.group.rotation.y += dt * 1.6;
+      this.group.position.y = this.pos.y + Math.sin(this.phase * 2.2) * 0.16;
+      const p = this.game.player;
+      if (p.alive && Math.hypot(p.pos.x - this.pos.x, p.pos.z - this.pos.z) < 1.9 && Math.abs(p.pos.y - this.pos.y) < 3.5) {
+        this.game.collectCrystal(this);
+      }
+    }
+
+    kill() {
+      if (this.dead) return;
+      this.dead = true;
+      this.game.scene.remove(this.group);
+    }
+  }
+
   /* ---------------- projectiles ---------------- */
   class Projectile {
     constructor(game, o) {
@@ -472,14 +663,119 @@
     return g;
   }
 
+  function buildChampMesh(champId, team) {
+    const skin = {
+      kiki: { robe: 0x6f4fe0, trim: 0xd9ccff, head: 0xf4f1ff, gear: 0x9b7bff },
+      bara: { robe: 0x1f9d84, trim: 0xc6fff2, head: 0xf0dcc0, gear: 0xaef7ff },
+      leto: { robe: 0xd9772a, trim: 0xffe2c1, head: 0xe8c39a, gear: 0x6b3a12 },
+      veska: { robe: 0x7a2411, trim: 0xffb08f, head: 0xc9a08a, gear: 0xffd0a8 }
+    }[champId] || { robe: 0x6f4fe0, trim: 0xd9ccff, head: 0xf4f1ff, gear: 0x9b7bff };
+    const t = TEAM[team] || TEAM.blue;
+    const g = new THREE.Group();
+
+    // legs and robe
+    addBox(g, 0.2, 0.55, 0.22, 0x2a3346, -0.17, 0.3, 0);
+    addBox(g, 0.2, 0.55, 0.22, 0x2a3346, 0.17, 0.3, 0);
+    addBox(g, 0.62, 0.72, 0.42, skin.robe, 0, 0.95, 0);
+    addBox(g, 0.5, 0.2, 0.38, skin.trim, 0, 0.62, 0);
+
+    // shoulders and head
+    addBox(g, 0.78, 0.16, 0.34, skin.trim, 0, 1.34, 0);
+    addBox(g, 0.4, 0.38, 0.38, skin.head, 0, 1.62, 0.02);
+    addBox(g, 0.44, 0.12, 0.4, skin.robe, 0, 1.82, 0);
+    addBox(g, 0.1, 0.06, 0.04, 0x101722, -0.1, 1.63, 0.21);
+    addBox(g, 0.1, 0.06, 0.04, 0x101722, 0.1, 1.63, 0.21);
+
+    if (champId === 'kiki') {
+      // fox ears and a storm staff
+      addCone(g, 0.11, 0.26, 4, skin.head, -0.16, 2.0, 0);
+      addCone(g, 0.11, 0.26, 4, skin.head, 0.16, 2.0, 0);
+      addBox(g, 0.06, 1.5, 0.06, 0x6b4a2c, 0.4, 0.9, 0.08);
+      addOcta(g, 0.18, 0xc9b4ff, 0.4, 1.72, 0.08);
+      addBox(g, 0.5, 0.16, 0.2, skin.trim, 0, 1.1, -0.26);
+    } else if (champId === 'bara') {
+      // a wind sword the length of her arm, plus a teal sash
+      addBox(g, 0.08, 1.35, 0.16, skin.gear, 0.44, 1.05, 0.12);
+      addBox(g, 0.22, 0.1, 0.26, 0x2a3346, 0.44, 0.36, 0.12);
+      addBox(g, 0.08, 0.1, 0.5, skin.gear, 0.44, 0.42, 0.3);
+      addBox(g, 0.66, 0.1, 0.18, skin.trim, 0, 1.02, 0.26);
+      addBox(g, 0.34, 0.3, 0.34, skin.gear, -0.42, 1.26, -0.04);
+    } else if (champId === 'leto') {
+      // blunderbuss, powder pack and a bandolier
+      addBox(g, 0.18, 0.18, 0.9, skin.gear, 0.38, 1.16, 0.34);
+      addBox(g, 0.26, 0.26, 0.24, 0x3a3f4a, 0.38, 1.16, -0.14);
+      addBox(g, 0.36, 0.42, 0.24, 0x8a4b1f, 0, 1.12, -0.3);
+      addBox(g, 0.08, 0.5, 0.08, 0xffd9a0, 0.16, 1.3, 0.2);
+      addBox(g, 0.46, 0.1, 0.1, 0x2b2118, 0, 1.5, 0.18);
+    } else {
+      // Veska: a hood, a cloak and a dusk spear
+      addCone(g, 0.3, 0.44, 4, t.dark, 0, 1.95, 0);
+      addBox(g, 0.64, 0.8, 0.16, t.dark, 0, 1.0, -0.28);
+      addBox(g, 0.06, 1.9, 0.06, 0xd9b48a, -0.42, 1.0, 0.1);
+      addBox(g, 0.06, 0.34, 0.2, t.light, -0.42, 1.95, 0.1);
+      addOcta(g, 0.14, t.light, -0.42, 1.72, 0.1);
+    }
+
+    return g;
+  }
+
+  function buildEpicMesh(type) {
+    const g = new THREE.Group();
+    if (type === 'drake') {
+      // a storm serpent of the high clouds
+      const scales = 0x8fc9f2, dark = 0x3f6f9e, pale = 0xe8f7ff;
+      addBox(g, 1.5, 0.8, 1.9, scales, 0, 1.1, 0.1);
+      addBox(g, 1.1, 0.6, 1.5, dark, 0, 1.65, 0.3);
+      addBox(g, 1.2, 0.7, 1.1, scales, 0, 1.9, 1.3);
+      addBox(g, 0.8, 0.6, 0.9, pale, 0, 2.0, 2.05);
+      addBox(g, 0.3, 0.24, 0.34, 0x1b2a3c, 0, 1.98, 2.52);
+      // wings
+      for (const s of [-1, 1]) {
+        addBox(g, 1.9, 0.1, 1.1, pale, s * 1.6, 2.2, 0.7);
+        addBox(g, 1.1, 0.1, 0.7, scales, s * 2.3, 2.42, 0.4);
+        addBox(g, 0.12, 0.68, 0.12, dark, s * 0.72, 1.28, 0.9);
+      }
+      // tail and horns
+      addBox(g, 1.0, 0.5, 1.4, dark, 0, 1.0, -1.5);
+      addBox(g, 0.5, 0.3, 0.9, scales, 0, 0.9, -2.4);
+      addCone(g, 0.12, 0.5, 4, pale, -0.28, 2.42, 1.9);
+      addCone(g, 0.12, 0.5, 4, pale, 0.28, 2.42, 1.9);
+      addOcta(g, 0.16, 0xc8f4ff, -0.22, 2.06, 2.5);
+      addOcta(g, 0.16, 0xc8f4ff, 0.22, 2.06, 2.5);
+    } else {
+      // the Skywhale: a long pale body, fins and glowing baleen
+      const body = 0xbcd8ea, belly = 0xeff8ff, fin = 0x8fb4cc;
+      addBox(g, 2.6, 1.9, 5.2, body, 0, 1.4, 0);
+      addBox(g, 2.1, 0.7, 4.4, belly, 0, 0.72, 0.1);
+      addBox(g, 1.9, 1.3, 1.0, body, 0, 1.42, -2.9);
+      addBox(g, 1.1, 0.9, 1.4, fin, 0, 1.3, -3.9);
+      for (const s of [-1, 1]) {
+        addBox(g, 1.3, 0.16, 1.0, fin, s * 1.75, 1.15, 0.6);
+        addOcta(g, 0.1, 0xd8fbff, s * 0.62, 1.55, 2.15);
+      }
+      addBox(g, 1.8, 0.22, 0.5, 0x5d7f97, 0, 0.95, 2.6);
+      for (let i = 0; i < 5; i++) {
+        addBox(g, 0.16, 0.5, 0.12, 0xf6ffff, -0.6 + i * 0.3, 1.16, 2.5);
+      }
+      addBox(g, 1.2, 0.5, 0.4, body, 0, 2.4, -0.3);
+      addCone(g, 0.16, 0.7, 4, 0xd8fbff, 0, 2.85, -0.3);
+    }
+    return g;
+  }
+
   UL.TEAM = TEAM;
   UL.Unit = Unit;
   UL.Minion = Minion;
   UL.Tower = Tower;
   UL.Core = Core;
+  UL.RivalChamp = RivalChamp;
+  UL.EpicMonster = EpicMonster;
+  UL.Pickup = Pickup;
   UL.Projectile = Projectile;
   UL.HealthBar = HealthBar;
   UL.buildMinionMesh = buildMinionMesh;
   UL.buildTowerMesh = buildTowerMesh;
   UL.buildCoreMesh = buildCoreMesh;
+  UL.buildChampMesh = buildChampMesh;
+  UL.buildEpicMesh = buildEpicMesh;
 })(window.UL = window.UL || {});

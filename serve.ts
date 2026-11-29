@@ -46,6 +46,10 @@ createServer((request, response) => {
     response.writeHead(400).end('bad request');
     return;
   }
+  if (pathname === '/favicon.ico') {
+    response.writeHead(204).end();
+    return;
+  }
   if (pathname.endsWith('/')) pathname += 'index.html';
   const file = resolve(join(root, normalize(pathname)));
   if (file !== root && !file.startsWith(root + sep)) {
@@ -68,5 +72,6 @@ createServer((request, response) => {
   });
   createReadStream(file).pipe(response);
 }).listen(port, '127.0.0.1', () => {
-  console.log(`game/ is on http://localhost:${port}`);
+  console.log(`serving ${root}`);
+  console.log(`UPFALL LEGENDS is on http://localhost:${port}`);
 });
