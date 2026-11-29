@@ -1,3 +1,5 @@
+// v3 dev probe: checks controls, the gravity flip, shop purchases and a walk
+// across the river; the informal predecessor of verify-v3.mjs.
 import puppeteer from 'puppeteer-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

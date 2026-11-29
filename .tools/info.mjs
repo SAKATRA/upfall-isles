@@ -1,3 +1,5 @@
+// v3 dev probe: renders one frame and reports triangles, draw calls, chunk and
+// texture counts for the v3 scene.
 import puppeteer from 'puppeteer-core';
 const EDGE='C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const b=await puppeteer.launch({executablePath:EDGE,headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--mute-audio']});

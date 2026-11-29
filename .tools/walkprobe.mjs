@@ -1,3 +1,5 @@
+// v3 dev probe: logs the walk across the river mouth frame by frame, used to
+// verify the player is no longer trapped under the mirrored canopy.
 import puppeteer from 'puppeteer-core';
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const browser = await puppeteer.launch({ executablePath: EDGE, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] });

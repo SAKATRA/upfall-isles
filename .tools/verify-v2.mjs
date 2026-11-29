@@ -2,7 +2,8 @@ import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// UPFALL LEGENDS v2 verification:
+// UPFALL LEGENDS v2 verification, kept as a v3 regression suite (its river
+// crossing test is the original "cross and land on the red island" check):
 //  1. mouse + A/D screen directions, in normal gravity and after the flip
 //  2. screenshots from the river bank and the west jungle (islands joined, lairs marked)
 //  3. one item bought from each category (stats change, gold drops)

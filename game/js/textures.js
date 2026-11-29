@@ -1,6 +1,8 @@
 /* ============================================================
    textures.js — every texture is painted from code into one
    canvas atlas. No image files are loaded anywhere.
+   v3: the atlas also carries the upside-down turf/lane tiles and the
+   stormstone, bonestone and moss lair floors for the red island.
    ============================================================ */
 (function (UL) {
   'use strict';

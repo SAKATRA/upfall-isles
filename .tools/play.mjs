@@ -1,3 +1,5 @@
+// v3: the broad end-to-end playtest (heroes, VESKA, recall, epics, waves,
+// shop and win/lose/restart); run it to catch regressions outside the 5 checks.
 import puppeteer from 'puppeteer-core';
 
 // UPFALL LEGENDS stage-2 playtest: hero select, rival champion, recall,

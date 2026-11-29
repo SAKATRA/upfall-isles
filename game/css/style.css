@@ -1,5 +1,7 @@
 /* ============================================================
    UPFALL LEGENDS — all UI built from CSS, no external assets
+   v3: styles the HUD, hero cards, item shop, skill tooltip and the
+   pause/ending screens that the v3 headless checks inspect.
    ============================================================ */
 :root {
   --blue: #4fc3ff;

@@ -1,6 +1,8 @@
 /* ============================================================
    entities.js — minions, towers, cores, the rival champion and
    projectile effects. Models are built from primitives at runtime.
+   v3: units follow the mirrored island by z, which keeps the river
+   crossing (and everything standing on the red underside) upright.
    ============================================================ */
 (function (UL) {
   'use strict';

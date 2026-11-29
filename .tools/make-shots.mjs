@@ -1,3 +1,5 @@
+// v3: legacy four-shot renderer for the ?shot= scenes; shots-v3.mjs is the
+// current hand-in capture, this is kept for quick low-detail grabs.
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';

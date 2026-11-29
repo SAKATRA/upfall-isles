@@ -1,3 +1,5 @@
+// v3 dev probe: starts a match and dumps world, unit, marker and item state to
+// confirm the page boots without page errors.
 import puppeteer from 'puppeteer-core';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';

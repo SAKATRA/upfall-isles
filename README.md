@@ -1,3 +1,5 @@
+<!-- v3: the public entry point for UPFALL LEGENDS — how to run it, what stage 3 adds
+     (joined river, item shop, skill tooltips) and the controls. -->
 # upfall-isles
 
 [![make.fun · make-minecraft-01](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)

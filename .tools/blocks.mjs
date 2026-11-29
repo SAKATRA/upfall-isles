@@ -1,3 +1,5 @@
+// v3 dev probe: dumps the block grid around the river mouth — the tool used to
+// find the mirrored leaves that used to block the crossing.
 import puppeteer from 'puppeteer-core';
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const browser = await puppeteer.launch({ executablePath: EDGE, headless: true, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'] });
