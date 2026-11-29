@@ -64,7 +64,7 @@ out.recallDone = await page.evaluate(async () => {
   GAME.recall();
   return { t: GAME.player.recallT };
 });
-await wait(3400);
+await wait(9000); // headless SwiftShader runs the clock slower than real time
 out.recallAfter = await page.evaluate(() => ({
   t: GAME.player.recallT,
   z: +GAME.player.pos.z.toFixed(1),

@@ -78,8 +78,8 @@ canvas#view { display: block; width: 100%; height: 100%; }
 
 h1 {
   margin: 0 0 10px;
-  font-size: clamp(46px, 7.2vw, 96px);
-  line-height: 0.92;
+  font-size: clamp(42px, 6.4vw, 84px);
+  line-height: 0.9;
   letter-spacing: 0.06em;
   font-weight: 800;
   background: linear-gradient(180deg, #ffffff 0%, #b9e5ff 38%, #6fb7ff 62%, #2c7be0 100%);
@@ -97,10 +97,10 @@ h1 span {
 }
 
 .tagline {
-  margin: 0 auto 26px;
-  max-width: 720px;
-  font-size: 15px;
-  line-height: 1.6;
+  margin: 0 auto 16px;
+  max-width: 660px;
+  font-size: 14px;
+  line-height: 1.5;
   color: #b9cde4;
 }
 
@@ -110,15 +110,15 @@ h1 span {
   font-size: 11px;
   letter-spacing: 0.4em;
   color: #7e9ec0;
-  margin: 6px 0 12px;
+  margin: 4px 0 9px;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8);
 }
 
 .cards { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; }
 
 .card {
-  width: 218px;
-  padding: 14px 14px 12px;
+  width: 206px;
+  padding: 12px 12px 10px;
   border-radius: 12px;
   border: 1px solid rgba(120, 175, 230, 0.28);
   background: linear-gradient(180deg, rgba(18, 30, 50, 0.9), rgba(9, 15, 27, 0.94));
@@ -143,7 +143,7 @@ h1 span {
 
 .portrait {
   position: relative;
-  height: 88px;
+  height: 72px;
   border-radius: 8px;
   overflow: hidden;
   margin-bottom: 10px;
@@ -170,7 +170,7 @@ h1 span {
 
 .cname { font-size: 19px; font-weight: 800; letter-spacing: 0.14em; }
 .ctitle { font-size: 11px; letter-spacing: 0.16em; color: #8fb6dd; text-transform: uppercase; margin-bottom: 8px; }
-.cdesc { font-size: 12px; line-height: 1.45; color: #a9bfd8; min-height: 52px; }
+.cdesc { font-size: 11.5px; line-height: 1.4; color: #a9bfd8; min-height: 40px; }
 
 .cstat {
   display: flex;
@@ -188,8 +188,8 @@ h1 span {
 }
 
 .start {
-  margin-top: 22px;
-  padding: 14px 46px;
+  margin-top: 14px;
+  padding: 12px 42px;
   font: inherit;
   font-size: 15px;
   font-weight: 800;
@@ -227,9 +227,9 @@ h1 span {
 .ghost:hover { color: #fff; border-color: rgba(190, 220, 250, 0.7); }
 
 .controls {
-  margin-top: 22px;
+  margin-top: 13px;
   display: flex;
-  gap: 18px;
+  gap: 14px;
   justify-content: center;
   flex-wrap: wrap;
   font-size: 11px;
@@ -676,6 +676,148 @@ h1 span {
 }
 
 #muteTag.off { color: #6b8299; text-decoration: line-through; opacity: 0.6; }
+
+/* ---------------- skill descriptions ---------------- */
+.cskill {
+  margin: 6px 0 7px;
+  padding: 5px 6px;
+  border-left: 2px solid rgba(255, 207, 107, 0.7);
+  background: rgba(8, 16, 30, 0.55);
+  font-size: 9.4px;
+  line-height: 1.35;
+  color: #a9c2da;
+}
+
+.cskill b { color: var(--gold); letter-spacing: 0.06em; }
+.cskill em { color: #7fa0bd; font-style: normal; letter-spacing: 0.05em; }
+
+#skillTip {
+  position: absolute;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  max-width: 430px;
+  padding: 8px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(140, 190, 240, 0.45);
+  background: rgba(6, 12, 22, 0.94);
+  color: #cfe3f7;
+  font-size: 11px;
+  line-height: 1.45;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+  z-index: 20;
+}
+
+#skillTip.show { opacity: 1; }
+#skillTip b { color: var(--gold); letter-spacing: 0.1em; }
+#skillTip em { color: #8fb6dd; font-style: normal; }
+
+/* ---------------- item slots ---------------- */
+.items { display: flex; flex-direction: column; gap: 4px; }
+
+.itemSlots { display: flex; gap: 4px; }
+
+.islot {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px dashed rgba(120, 165, 210, 0.3);
+  background: rgba(8, 16, 28, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: 7px;
+  color: #6f8aa5;
+  overflow: hidden;
+}
+
+.islot.on { border-style: solid; }
+.islot.on b { font-size: 9px; letter-spacing: 0.05em; color: #dceaf9; }
+.islot.on em { font-style: normal; font-size: 7px; color: #ffe6a6; }
+.islot.physical { border-color: #ffb066; box-shadow: inset 0 0 12px -4px #ff8f3a; }
+.islot.magic { border-color: #9b7bff; box-shadow: inset 0 0 12px -4px #7b5cff; }
+.islot.tank { border-color: #58e39b; box-shadow: inset 0 0 12px -4px #1f8f5a; }
+
+.istats { display: flex; gap: 7px; font-size: 8px; letter-spacing: 0.06em; color: #8aa6c2; }
+.istats b { color: #ffe6a6; font-size: 9px; }
+
+/* ---------------- shop ---------------- */
+#shop {
+  background: radial-gradient(circle at 50% 40%, rgba(10, 26, 48, 0.94), rgba(3, 7, 14, 0.98));
+  z-index: 30;
+}
+
+.shoppanel {
+  width: min(900px, 94vw);
+  padding: 22px 26px 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 175, 230, 0.35);
+  background: linear-gradient(180deg, rgba(14, 25, 42, 0.98), rgba(6, 12, 22, 0.99));
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.9);
+}
+
+.shophead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.shophead h2 { margin: 0; font-size: 22px; letter-spacing: 0.22em; color: #eaf4ff; }
+.shopgold { font-size: 11px; letter-spacing: 0.2em; color: #8aa6c2; }
+.shopgold b { font-size: 20px; color: var(--gold); margin-left: 6px; }
+
+.shop-hint {
+  margin: 6px 0 14px;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  color: #8fe2b0;
+}
+.shop-hint.bad { color: #ff9a8a; }
+
+.shopcats { display: flex; gap: 14px; align-items: stretch; }
+.shopcat { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.shopcat h4 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.24em;
+  color: #9fc0e0;
+  border-bottom: 1px solid rgba(120, 165, 210, 0.25);
+  padding-bottom: 6px;
+}
+
+.shopitem {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas: 'nm pr' 'ef pr';
+  gap: 2px 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 165, 210, 0.3);
+  background: rgba(10, 20, 34, 0.85);
+  color: #dceaf9;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.shopitem:hover { border-color: var(--gold); transform: translateY(-1px); }
+.shopitem .nm { grid-area: nm; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
+.shopitem .ef { grid-area: ef; font-size: 10px; color: #91abc5; }
+.shopitem .pr { grid-area: pr; align-self: center; font-size: 12px; color: var(--gold); }
+.shopitem.poor { opacity: 0.45; }
+.shopitem.poor .pr { color: #ff9a8a; }
+
+.shopfoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 16px;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  color: #7e9ec0;
+}
+
+.shopfoot .ghost { margin: 0; padding: 8px 18px; }
 
 #err {
   position: fixed;

@@ -182,7 +182,7 @@
   class Minion extends Unit {
     constructor(game, team, lane, type) {
       const s = MINION_STATS[type];
-      const z = team === 'blue' ? W.SPAWN_Z + Math.random() * 2 : 63 - W.SPAWN_Z - Math.random() * 2;
+      const z = team === 'blue' ? W.SPAWN_Z + Math.random() * 2 : W.oppositeZ(W.SPAWN_Z) - Math.random() * 2;
       super(game, {
         team, kind: 'minion', type,
         pos: new THREE.Vector3(lane + (Math.random() - 0.5) * 1.6, game.world.walkY(z), z),
@@ -228,7 +228,7 @@
         const len = Math.hypot(mx, mz) || 1;
         this.pos.x += (mx / len) * this.speed * dt;
         this.pos.z += (mz / len) * this.speed * dt;
-        this.pos.x = Math.max(2, Math.min(93, this.pos.x));
+        this.pos.x = Math.max(2, Math.min(W.SX - 3, this.pos.x));
         const wantY = this.game.world.walkY(this.pos.z);
         this.pos.y += (wantY - this.pos.y) * Math.min(1, dt * 6);
         this.yaw = Math.atan2(mx, mz);
@@ -283,10 +283,10 @@
   /* ---------------- core ---------------- */
   class Core extends Unit {
     constructor(game, team) {
-      const z = team === 'blue' ? W.CORE_Z : 63 - W.CORE_Z;
+      const z = team === 'blue' ? W.CORE_Z : W.oppositeZ(W.CORE_Z);
       super(game, {
         team, kind: 'core', type: 'core',
-        pos: new THREE.Vector3(48, game.world.walkY(z), z),
+        pos: new THREE.Vector3(W.CX, game.world.walkY(z), z),
         hp: 4200, dmg: 0, range: 0, speed: 0,
         radius: 2.2, height: 4.4, barOffset: 5.2, barWidth: 2.6
       });
@@ -314,14 +314,14 @@
     constructor(game) {
       super(game, {
         team: 'red', kind: 'champ', type: 'rival',
-        pos: new THREE.Vector3(48, game.world.walkY(41), 41),
+        pos: new THREE.Vector3(W.CX, game.world.walkY(W.RIVER + 8), W.RIVER + 8),
         hp: 1180, dmg: 32, range: 7.2, speed: 4.5, atkInterval: 1.15,
         radius: 0.5, height: 1.95, barOffset: 2.4, barWidth: 1.6, yaw: Math.PI
       });
       this.name = 'VESKA';
       this.title = 'DUSK WARDEN';
       this.gold = 220;
-      this.home = new THREE.Vector3(48, game.world.walkY(41), 41);
+      this.home = new THREE.Vector3(W.CX, game.world.walkY(W.RIVER + 8), W.RIVER + 8);
       this.retreat = false;
       this.mesh = UL.buildChampMesh('veska', 'red');
       this.placeMesh();
@@ -340,7 +340,7 @@
       const low = this.hp < this.maxHp * 0.3;
       let goal;
       if (low) {
-        goal = { x: 48, z: 54 };
+        goal = { x: W.CX, z: W.oppositeZ(W.CORE_Z + 2) };
         this.retreat = true;
       } else {
         if (this.retreat && this.hp > this.maxHp * 0.75) this.retreat = false;
@@ -357,9 +357,9 @@
         this.yaw = Math.atan2(dx, dz);
         this.bobPhase = (this.bobPhase || 0) + dt * 7;
       }
-      this.pos.x = Math.max(4, Math.min(92, this.pos.x));
+      this.pos.x = Math.max(4, Math.min(W.SX - 5, this.pos.x));
       // the warden guards her own bank: never follow prey into the sky river
-      this.pos.z = Math.max(37.4, Math.min(59, this.pos.z));
+      this.pos.z = Math.max(W.RIVER + 2, Math.min(W.SZ - 6, this.pos.z));
       const wantY = g.world.walkY(this.pos.z);
       this.pos.y += (wantY - this.pos.y) * Math.min(1, dt * 6);
 

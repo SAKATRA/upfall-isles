@@ -50,12 +50,18 @@
       <div class="hp"><i id="selfHp"></i><span id="selfHpTxt">620 / 620</span></div>
     </div>
     <div class="hotbar" id="hotbar"></div>
+    <div class="items">
+      <div class="itemSlots" id="itemSlots"></div>
+      <div class="istats"><span>AD <b id="adStat">+0</b></span><span>AP <b id="apStat">+0%</b></span><span>ARMOUR <b id="armorStat">+0</b></span></div>
+    </div>
     <div class="skills">
       <div class="skill" id="skillQ"><b>Q</b><span id="cdQ">STORM ORB</span></div>
       <div class="skill small" id="skillShift"><b>SHIFT</b><span id="cdDash">DASH</span></div>
       <div class="skill small" id="skillB"><b>B</b><span>RECALL</span></div>
     </div>
   </div>
+
+  <div id="skillTip"></div>
 
   <div id="recall">
     <div class="rtrack"><i id="recallFill"></i></div>
@@ -67,7 +73,7 @@
     <span id="deadTimer">RESPAWN IN 7s</span>
   </div>
 
-  <div id="muteTag">M · SOUND</div>
+  <div id="muteTag">M · SOUND · P · SHOP</div>
   <div id="crosshair"></div>
   <div id="toast"></div>
 </div>
@@ -92,6 +98,7 @@
         <div class="cname">KIKI</div>
         <div class="ctitle">Storm Fox</div>
         <div class="cdesc">Ranged mage. Hurls a storm orb, dashes on a gust, and breaks the sky river's rule.</div>
+        <div class="cskill"><b>Q · STORM ORB</b> — hurls a storm orb: 70 magic damage to the first enemy it touches.<br><em>4.5s cooldown · scales with magic items</em></div>
         <div class="cstat"><span>HP 620</span><span>RNG 8.5</span><span>Q STORM ORB</span></div>
       </button>
       <button class="card" data-champ="bara">
@@ -99,6 +106,7 @@
         <div class="cname">BARA</div>
         <div class="ctitle">Wind Sword</div>
         <div class="cdesc">Melee duelist. Carves a wide wind arc through everything in front of her and rides the gust in.</div>
+        <div class="cskill"><b>Q · GALE CUT</b> — sweeps a wide wind arc: 96 damage to every enemy it catches, and lunges 1.6 blocks forward.<br><em>5.2s cooldown · wide arc</em></div>
         <div class="cstat"><span>HP 780</span><span>RNG 3.6</span><span>Q GALE CUT</span></div>
       </button>
       <button class="card" data-champ="leto">
@@ -106,6 +114,7 @@
         <div class="cname">LETO</div>
         <div class="ctitle">Powder Kid</div>
         <div class="cdesc">Ranged marksman. Fires a powder rocket that bursts across a whole minion wave.</div>
+        <div class="cskill"><b>Q · BOOM ROCKET</b> — fires a powder rocket: 82 damage in a 4.4-block splash, clearing a whole minion wave.<br><em>6.0s cooldown · scales with magic items</em></div>
         <div class="cstat"><span>HP 560</span><span>RNG 9.2</span><span>Q BOOM ROCKET</span></div>
       </button>
     </div>
@@ -116,7 +125,23 @@
       <span><b>WASD</b> move</span><span><b>MOUSE</b> look</span><span><b>SPACE</b> jump</span>
       <span><b>LMB</b> attack / mine</span><span><b>RMB</b> place block</span><span><b>1-8</b> blocks</span>
       <span><b>Q</b> ability</span><span><b>SHIFT</b> dash</span><span><b>B</b> recall</span>
-      <span><b>M</b> mute</span><span><b>ESC</b> pause</span>
+      <span><b>P</b> item shop</span><span><b>M</b> mute</span><span><b>ESC</b> pause</span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ ITEM SHOP ============ -->
+<div id="shop" class="screen hidden">
+  <div class="shoppanel">
+    <div class="shophead">
+      <h2>SKYWARD QUARTERMASTER</h2>
+      <div class="shopgold">GOLD <b id="shopGold">0</b></div>
+    </div>
+    <p class="shop-hint" id="shopHint">RETURN TO YOUR BASE TO BUY</p>
+    <div class="shopcats" id="shopCats"></div>
+    <div class="shopfoot">
+      <span>PHYSICAL ITEMS RAISE ATTACK DAMAGE · MAGIC ITEMS RAISE ABILITY DAMAGE · TANK ITEMS RAISE HEALTH &amp; ARMOUR</span>
+      <button class="ghost" id="shopCloseBtn">CLOSE (P)</button>
     </div>
   </div>
 </div>

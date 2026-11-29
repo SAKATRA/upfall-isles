@@ -12,21 +12,44 @@
       name: 'KIKI', title: 'STORM FOX', color: 0x8b6bff, accent: 0xd9ccff,
       hp: 620, speed: 6.6, dmg: 20, range: 8.5, ability: 'orb',
       abilityName: 'STORM ORB', abilityCd: 4.5,
+      abilityDesc: 'Hurls a storm orb that deals 70 magic damage to the first enemy it touches.',
+      abilityEffect: '70 MAGIC DAMAGE · 4.5s COOLDOWN · SCALES WITH MAGIC ITEMS',
       blurb: 'Ranged mage. Hurls a storm orb, dashes on a gust, and breaks the sky river\'s rule.'
     },
     bara: {
       name: 'BARA', title: 'WIND SWORD', color: 0x2fbf9f, accent: 0xc6fff2,
       hp: 780, speed: 7.1, dmg: 36, range: 3.6, ability: 'gale',
       abilityName: 'GALE CUT', abilityCd: 5.2,
+      abilityDesc: 'Sweeps a wide wind arc in front of her, dealing 96 damage to every enemy it catches.',
+      abilityEffect: '96 DAMAGE · WIDE ARC · LUNGES 1.6 BLOCKS · 5.2s COOLDOWN',
       blurb: 'Melee duelist. Carves a wide wind arc through everything in front of her and rides the gust forward.'
     },
     leto: {
       name: 'LETO', title: 'POWDER KID', color: 0xff8f3a, accent: 0xffe2c1,
       hp: 560, speed: 6.2, dmg: 26, range: 9.2, ability: 'bomb',
       abilityName: 'BOOM ROCKET', abilityCd: 6.0,
+      abilityDesc: 'Fires a powder rocket that bursts for 82 damage across a 4.4-block radius, clearing a minion wave.',
+      abilityEffect: '82 DAMAGE · 4.4 SPLASH · 6.0s COOLDOWN · SCALES WITH MAGIC ITEMS',
       blurb: 'Ranged marksman. Fires a powder rocket that bursts for splash damage across a whole minion wave.'
     }
   };
+
+  /* ---------------- item shop ---------------- */
+  /* Three lines, three items each: Physical buys attack damage, Magic buys
+     ability power, Tank buys health and armour. Bought in base with gold. */
+  const ITEMS = [
+    { id: 'skyfang', cat: 'Physical', name: 'SKYFANG BLADE', cost: 900, ad: 18, desc: '+18 attack damage' },
+    { id: 'stormsteel', cat: 'Physical', name: 'STORMSTEEL SABER', cost: 1650, ad: 36, desc: '+36 attack damage' },
+    { id: 'voidsplitter', cat: 'Physical', name: 'VOIDSPLITTER', cost: 2700, ad: 62, desc: '+62 attack damage' },
+    { id: 'ember', cat: 'Magic', name: 'EMBER CODEX', cost: 850, ap: 20, desc: '+20% ability damage' },
+    { id: 'stormglass', cat: 'Magic', name: 'STORMGLASS TOME', cost: 1550, ap: 40, desc: '+40% ability damage' },
+    { id: 'grimoire', cat: 'Magic', name: 'SKYFALL GRIMOIRE', cost: 2600, ap: 70, desc: '+70% ability damage' },
+    { id: 'bulwark', cat: 'Tank', name: 'BULWARK PLATE', cost: 900, hp: 160, armor: 10, desc: '+160 health, +10 armour' },
+    { id: 'aegis', cat: 'Tank', name: 'SKYIRON AEGIS', cost: 1600, hp: 300, armor: 22, desc: '+300 health, +22 armour' },
+    { id: 'heartstone', cat: 'Tank', name: 'HEARTSTONE', cost: 2500, hp: 520, armor: 40, desc: '+520 health, +40 armour' }
+  ];
+  const SHOP_CATS = ['Physical', 'Magic', 'Tank'];
+  const MAX_ITEMS = 6;
 
   /* ---------------- particles ---------------- */
   /* One pooled Points cloud: every impact, flip, buff and pickup feeds it. */
@@ -280,7 +303,9 @@
       this.epics = [];
       this.rival = null;
       this.muted = false;
+      this.shopOpen = false;
       this._buffSig = '';
+      this._itemSig = '';
       this.particles = new ParticleField(this);
 
       this.buildSky();
@@ -290,6 +315,7 @@
       this.cacheDom();
       this.buildHotbar();
       this.bindInput();
+      this.bindSkillTips();
       this.player = this.makePlayer('kiki');
       this.playerUnit = new PlayerUnit(this);
       this.titleCam();
@@ -360,7 +386,9 @@
         scoreText: $('scoreText'), cs: $('cs'), buffs: $('buffs'), endCs: $('endCs'),
         recall: $('recall'), recallFill: $('recallFill'), recallText: $('recallText'),
         dead: $('dead'), deadTimer: $('deadTimer'), muteTag: $('muteTag'),
-        epicTag: $('epicTag')
+        epicTag: $('epicTag'), shop: $('shop'), shopGold: $('shopGold'),
+        shopCats: $('shopCats'), shopHint: $('shopHint'), itemSlots: $('itemSlots'),
+        skillTip: $('skillTip'), adStat: $('adStat'), apStat: $('apStat'), armorStat: $('armorStat')
       };
       this.mm = this.dom.minimap.getContext('2d');
       this.dom.timer.parentElement.style.opacity = 1;
@@ -428,6 +456,8 @@
       });
 
       document.getElementById('resumeBtn').addEventListener('click', () => this.resume());
+      const shopClose = document.getElementById('shopCloseBtn');
+      if (shopClose) shopClose.addEventListener('click', () => this.closeShop());
       document.getElementById('quitBtn').addEventListener('click', () => {
         document.getElementById('pause').classList.add('hidden');
         this.toTitle();
@@ -436,8 +466,14 @@
       window.addEventListener('keydown', (e) => {
         this.keys[e.code] = true;
         if (e.code === 'Escape') {
+          if (this.state === 'shop') { this.closeShop(); return; }
           if (this.state === 'playing') this.pauseGame();
           else if (this.state === 'paused') this.resume();
+        }
+        if (e.code === 'KeyP') {
+          if (this.state === 'shop') this.closeShop();
+          else if (this.state === 'playing') this.openShop();
+          return;
         }
         if (this.state !== 'playing') return;
         if (e.code.startsWith('Digit')) {
@@ -462,15 +498,11 @@
 
       document.addEventListener('mousemove', (e) => {
         if (this.state !== 'playing' || !document.pointerLockElement) return;
-        const p = this.player;
-        const s = 0.0022;
-        p.yaw += e.movementX * s * p.gravUp;
-        p.pitch -= e.movementY * s;
-        p.pitch = Math.max(-1.45, Math.min(1.45, p.pitch));
+        this.look(e.movementX, e.movementY);
       });
 
       document.addEventListener('pointerlockchange', () => {
-        if (!document.pointerLockElement && this.state === 'playing' && this.allowLock) {
+        if (!document.pointerLockElement && this.state === 'playing' && this.allowLock && !this.shopOpen) {
           this.pauseGame();
         }
       });
@@ -489,12 +521,48 @@
       } catch (e) { /* headless / iframe */ }
     }
 
+    /* The camera's own right-hand axis, so a mouse or A/D input always maps
+       to what the player sees left and right — in either gravity. */
+    screenRight() {
+      const p = this.player;
+      return new THREE.Vector3(-p.gravUp * Math.cos(p.yaw), 0, p.gravUp * Math.sin(p.yaw));
+    }
+
+    look(dx, dy) {
+      const p = this.player;
+      const s = 0.0022;
+      p.yaw -= dx * s * p.gravUp;
+      p.pitch -= dy * s;
+      p.pitch = Math.max(-1.45, Math.min(1.45, p.pitch));
+    }
+
+    /* hover tooltips for the skill buttons: what Q/Shift/B do, with cooldowns */
+    bindSkillTips() {
+      const tip = this.dom.skillTip;
+      if (!tip) return;
+      const bind = (id, text) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.addEventListener('mouseenter', () => {
+          tip.innerHTML = text();
+          tip.classList.add('show');
+        });
+        el.addEventListener('mouseleave', () => tip.classList.remove('show'));
+      };
+      bind('skillQ', () => {
+        const c = this.player.champ;
+        return '<b>' + c.abilityName + '</b> <em>' + c.abilityCd.toFixed(1) + 's</em><br>' + c.abilityDesc;
+      });
+      bind('skillShift', () => '<b>DASH</b> <em>1.8s</em><br>A short burst in the direction you are moving. Dodge or close the gap.');
+      bind('skillB', () => '<b>RECALL</b> <em>3s channel</em><br>Returns you and your items to the Skyward Core. Moving, jumping or taking damage cancels it.');
+    }
+
     /* ---------------- match flow ---------------- */
     makePlayer(champId) {
       const c = CHAMPS[champId] || CHAMPS.kiki;
       return {
         team: 'blue', champId: champId, champ: c,
-        pos: new THREE.Vector3(48, W.WALK_BLUE, 13),
+        pos: new THREE.Vector3(W.CX, W.WALK_BLUE, 13),
         vel: new THREE.Vector3(),
         yaw: 0, pitch: -0.05,
         hp: c.hp, maxHp: c.hp,
@@ -502,7 +570,9 @@
         radius: 0.32, height: 1.72, eye: 1.56,
         abilityCd: 0, dashCd: 0, atkCd: 0, recallT: 0,
         respawn: 0, flipT: 0, damaged: 0,
-        dashT: 0, dashVX: 0, dashVZ: 0
+        dashT: 0, dashVX: 0, dashVZ: 0,
+        // item stats: flat attack damage, ability power (%), health, armour
+        items: [], bonusAd: 0, ap: 0, armor: 0, bonusHp: 0
       };
     }
 
@@ -528,6 +598,9 @@
       this.score = { blue: 0, red: 0 };
       this.cs = 0;
       this._buffSig = '';
+      this._itemSig = '';
+      this.dom.shop.classList.add('hidden');
+      this.shopOpen = false;
 
       this.player = this.makePlayer(champId);
       this.playerUnit = new PlayerUnit(this);
@@ -540,7 +613,7 @@
       this.towers = [];
       for (const lane of W.LANES) {
         const t1 = new UL.Tower(this, 'blue', lane, W.TOWER_Z);
-        const t2 = new UL.Tower(this, 'red', lane, 63 - W.TOWER_Z);
+        const t2 = new UL.Tower(this, 'red', lane, W.oppositeZ(W.TOWER_Z));
         this.towers.push(t1, t2);
         this.units.push(t1, t2);
       }
@@ -637,8 +710,8 @@
     /* ---------------- camera ---------------- */
     titleCam() {
       this.camera.up.set(0, 1, 0);
-      this.camera.position.set(-58, 9, 33);
-      this.camera.lookAt(48, 9, 33);
+      this.camera.position.set(-30, 12, W.RIVER);
+      this.camera.lookAt(W.CX, 9, W.RIVER);
     }
 
     cameraUpVector() {
@@ -682,7 +755,8 @@
     hurtPlayer(n) {
       const p = this.player;
       if (!p.alive || this.state !== 'playing') return;
-      p.hp -= n;
+      // armour trades health for a percentage reduction
+      p.hp -= Math.max(1, n * 100 / (100 + p.armor));
       p.damaged = 0.6;
       if (p.recallT > 0) this.cancelRecall('RECALL INTERRUPTED');
       this.particles.burst(this.eyePos(), 0xff6a4d, 5, { spread: 2.2, up: 1.2, life: 0.35 });
@@ -709,7 +783,7 @@
       p.alive = true;
       p.hp = p.maxHp;
       p.vel.set(0, 0, 0);
-      p.pos.set(48, W.WALK_BLUE, 11);
+      p.pos.set(W.CX, W.WALK_BLUE, 11);
       p.gravUp = 1;
       p.yaw = 0;
       this.playerUnit.alive = true;
@@ -722,7 +796,8 @@
     flipGravity(up) {
       const p = this.player;
       p.gravUp = up;
-      p.vel.y = up * 4;
+      // carry the player toward the new ground: -up is the pull of gravity
+      p.vel.y = -up * 4;
       this.flipAxis.copy(new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw))).normalize();
       this.flipAnim = 0.5;
       this.dom.grav.classList.remove('flash');
@@ -744,7 +819,7 @@
 
       const up = p.gravUp;
       const fwd = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));
-      const right = new THREE.Vector3(up * Math.cos(p.yaw), 0, -up * Math.sin(p.yaw));
+      const right = this.screenRight();
 
       let mx = 0, mz = 0;
       if (this.keys.KeyW) { mx += fwd.x; mz += fwd.z; }
@@ -801,7 +876,7 @@
           this.particles.burst(new THREE.Vector3(p.pos.x + (Math.random() - 0.5) * 1.4, p.pos.y + Math.random() * 1.6, p.pos.z + (Math.random() - 0.5) * 1.4), 0xffe6a6, 2, { spread: 0.6, up: 2.6, life: 0.55 });
         }
         if (p.recallT <= 0) {
-          p.pos.set(48, W.WALK_BLUE, 11);
+          p.pos.set(W.CX, W.WALK_BLUE, 11);
           p.vel.set(0, 0, 0);
           p.gravUp = 1;
           this.flipAnim = 0;
@@ -899,7 +974,7 @@
       const target = this.attackTarget();
       if (target) {
         p.recallT = 0;
-        const dmg = this.playerDamage(p.champ.dmg);
+        const dmg = this.attackDamage();
         if (p.champ.range > 5) {
           this.launchProjectile({
             from: this.eyePos(),
@@ -974,7 +1049,7 @@
       if (this.keys.KeyD) dx += 1;
       if (this.keys.KeyA) dx -= 1;
       const fwd = new THREE.Vector3(Math.sin(p.yaw), 0, Math.cos(p.yaw));
-      const right = new THREE.Vector3(Math.cos(p.yaw), 0, -Math.sin(p.yaw));
+      const right = this.screenRight();
       const dir = new THREE.Vector3(fwd.x * dz + right.x * dx, 0, fwd.z * dz + right.z * dx);
       if (dir.lengthSq() < 0.01) dir.copy(fwd);
       dir.normalize();
@@ -987,6 +1062,17 @@
     /* Drake's Stormcharge: a permanent boost to every hit the hero lands. */
     damageMul() {
       return this.buffs.drake ? 1.25 : 1;
+    }
+
+    /* basic attacks scale with Physical items, abilities with Magic items */
+    attackDamage() {
+      const p = this.player;
+      return Math.round((p.champ.dmg + p.bonusAd) * this.damageMul());
+    }
+
+    abilityDamage(base) {
+      const p = this.player;
+      return Math.round(base * (1 + p.ap / 100) * this.damageMul());
     }
 
     playerDamage(base) {
@@ -1005,7 +1091,7 @@
       if (c.ability === 'orb') {
         this.launchProjectile({
           from: eye.clone().addScaledVector(dir, 0.8), dir: dir,
-          speed: 30, dmg: this.playerDamage(70), team: 'blue', color: 0xc9b4ff, radius: 0.42, ttl: 1.6
+          speed: 30, dmg: this.abilityDamage(70), team: 'blue', color: 0xc9b4ff, radius: 0.42, ttl: 1.6
         });
         this.particles.burst(eye.clone().addScaledVector(dir, 0.9), 0xc9b4ff, 12, { spread: 2, up: 1.5, life: 0.4 });
         Sound.cast();
@@ -1020,7 +1106,7 @@
           const d = Math.hypot(dx, dz);
           if (d > 6.2 || Math.abs(u.pos.y - p.pos.y) > 9) continue;
           if (d > 0.1 && (dx * fwd.x + dz * fwd.z) / d < 0.2) continue;
-          u.takeDamage(this.playerDamage(96), this.playerUnit);
+          u.takeDamage(this.abilityDamage(96), this.playerUnit);
           this.particles.burst(new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z), 0xb6fff0, 10, { spread: 3, up: 2, life: 0.45 });
           hits++;
         }
@@ -1035,7 +1121,7 @@
       } else {
         this.launchProjectile({
           from: eye.clone().addScaledVector(dir, 0.8), dir: dir,
-          speed: 24, dmg: this.playerDamage(82), team: 'blue', color: 0xffb066, radius: 0.38, ttl: 1.7, splash: 4.4
+          speed: 24, dmg: this.abilityDamage(82), team: 'blue', color: 0xffb066, radius: 0.38, ttl: 1.7, splash: 4.4
         });
         this.particles.burst(eye.clone().addScaledVector(dir, 0.9), 0xffd9a0, 14, { spread: 2.4, up: 1.2, life: 0.4 });
         Sound.tone(180, 0.28, 'square', 0.07, 90);
@@ -1197,6 +1283,128 @@
       Sound.coin();
     }
 
+    /* ---------------- item shop ---------------- */
+    inBase() {
+      const p = this.player;
+      const core = this.blueCore;
+      return !!core && Math.hypot(p.pos.x - core.pos.x, p.pos.z - core.pos.z) < 18;
+    }
+
+    item(id) {
+      for (let i = 0; i < ITEMS.length; i++) if (ITEMS[i].id === id) return ITEMS[i];
+      return null;
+    }
+
+    /* every purchase recomputes the hero's derived stats */
+    recalcStats() {
+      const p = this.player;
+      let ad = 0, ap = 0, armor = 0, hp = 0;
+      for (const id of p.items) {
+        const it = this.item(id);
+        if (!it) continue;
+        ad += it.ad || 0;
+        ap += it.ap || 0;
+        armor += it.armor || 0;
+        hp += it.hp || 0;
+      }
+      const before = p.maxHp;
+      p.bonusAd = ad;
+      p.ap = ap;
+      p.armor = armor;
+      p.bonusHp = hp;
+      p.maxHp = p.champ.hp + hp;
+      p.hp = Math.min(p.maxHp, p.hp + Math.max(0, p.maxHp - before));
+      this._itemSig = '';
+    }
+
+    buyItem(id) {
+      const p = this.player;
+      const it = this.item(id);
+      if (!it) return false;
+      if (this.state !== 'playing' && this.state !== 'shop') return false;
+      if (!p.alive) { this.toast('YOU ARE DOWN — RESPAWN FIRST'); return false; }
+      if (!this.inBase()) { this.toast('THE SHOP IS AT YOUR BASE — RECALL FIRST'); return false; }
+      if (p.items.length >= MAX_ITEMS) { this.toast('ITEM SLOTS FULL (6)'); return false; }
+      if (this.gold < it.cost) { this.toast('NOT ENOUGH GOLD FOR ' + it.name); return false; }
+      this.gold -= it.cost;
+      p.items.push(it.id);
+      this.recalcStats();
+      this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0xffe6a6, 18, { spread: 3, up: 2.6, life: 0.6 });
+      Sound.coin();
+      this.toast(it.name + ' · ' + it.desc);
+      if (this.shopOpen) this.renderShop();
+      this.updateHud();
+      return true;
+    }
+
+    renderShop() {
+      const wrap = this.dom.shopCats;
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      for (const cat of SHOP_CATS) {
+        const col = document.createElement('div');
+        col.className = 'shopcat';
+        const h = document.createElement('h4');
+        h.textContent = cat;
+        col.appendChild(h);
+        for (const it of ITEMS) {
+          if (it.cat !== cat) continue;
+          const b = document.createElement('button');
+          b.className = 'shopitem' + (this.gold >= it.cost ? '' : ' poor');
+          b.dataset.item = it.id;
+          b.innerHTML = '<span class="nm">' + it.name + '</span><span class="ef">' + it.desc + '</span><span class="pr">' + it.cost + 'g</span>';
+          b.addEventListener('click', () => this.buyItem(it.id));
+          col.appendChild(b);
+        }
+        wrap.appendChild(col);
+      }
+      this.dom.shopGold.textContent = String(Math.floor(this.gold));
+      const here = this.inBase();
+      this.dom.shopHint.textContent = here ? 'AT THE CORE — BUYING ENABLED' : 'RETURN TO YOUR BASE TO BUY';
+      this.dom.shopHint.classList.toggle('bad', !here);
+    }
+
+    openShop() {
+      if (this.state !== 'playing') return;
+      this.shopOpen = true;
+      this.state = 'shop';
+      this.allowLock = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      this.dom.shop.classList.remove('hidden');
+      this.renderShop();
+    }
+
+    closeShop() {
+      if (this.state !== 'shop') return;
+      this.shopOpen = false;
+      this.dom.shop.classList.add('hidden');
+      this.state = 'playing';
+      this.allowLock = true;
+      this.lockPointer();
+      this.clock.getDelta();
+    }
+
+    renderItems() {
+      const wrap = this.dom.itemSlots;
+      if (!wrap) return;
+      const p = this.player;
+      let html = '';
+      for (let i = 0; i < MAX_ITEMS; i++) {
+        const it = p.items[i] ? this.item(p.items[i]) : null;
+        if (it) {
+          const tag = it.cat === 'Physical' ? 'AD' : (it.cat === 'Magic' ? 'AP' : 'HP');
+          const num = it.ad || it.ap || it.hp || '';
+          html += '<div class="islot on ' + it.cat.toLowerCase() + '" title="' + it.name + ' — ' + it.desc + '"><b>' + tag + '</b><em>' + num + '</em></div>';
+        } else {
+          html += '<div class="islot"></div>';
+        }
+      }
+      wrap.innerHTML = html;
+      if (this.dom.adStat) this.dom.adStat.textContent = '+' + p.bonusAd;
+      if (this.dom.apStat) this.dom.apStat.textContent = '+' + p.ap + '%';
+      if (this.dom.armorStat) this.dom.armorStat.textContent = '+' + p.armor;
+    }
+
     spawnRival() {
       if (this.state !== 'playing') return;
       const rival = new UL.RivalChamp(this);
@@ -1272,6 +1480,14 @@
       d.cs.textContent = String(this.cs);
       d.blocks.textContent = String(this.blockScore);
 
+      // item slots and the three bought stats
+      const itemSig = p.items.join(',') + '|' + Math.floor(this.gold);
+      if (itemSig !== this._itemSig) {
+        this._itemSig = itemSig;
+        this.renderItems();
+        if (this.shopOpen) this.renderShop();
+      }
+
       d.selfHp.style.width = Math.max(0, (p.hp / p.maxHp) * 100).toFixed(1) + '%';
       d.selfHpTxt.textContent = Math.ceil(p.hp) + ' / ' + p.maxHp;
 
@@ -1316,20 +1532,20 @@
 
     drawMinimap() {
       const g = this.mm;
-      const sx = 192 / 96, sz = 128 / 64;
+      const sx = 192 / W.SX, sz = 128 / W.SZ;
       g.clearRect(0, 0, 192, 128);
       g.fillStyle = 'rgba(6,14,26,0.9)';
       g.fillRect(0, 0, 192, 128);
 
-      // islands
-      g.fillStyle = 'rgba(40,90,150,0.35)';
-      g.fillRect(4 * sx, 3 * sz, 89 * sx, 27 * sz);
-      g.fillStyle = 'rgba(150,60,45,0.35)';
-      g.fillRect(4 * sx, 34 * sz, 89 * sx, 27 * sz);
+      // islands: the south bank reaches the river, the red one mirrors it
+      g.fillStyle = 'rgba(40,90,150,0.4)';
+      g.fillRect(4 * sx, 2 * sz, (W.SX - 8) * sx, (W.BANK_Z - 2) * sz);
+      g.fillStyle = 'rgba(150,60,45,0.4)';
+      g.fillRect(4 * sx, W.oppositeZ(W.BANK_Z) * sz, (W.SX - 8) * sx, (W.SZ - 4 - W.oppositeZ(W.BANK_Z)) * sz);
 
-      // river
-      g.fillStyle = 'rgba(150,220,255,0.28)';
-      g.fillRect(0, 30.6 * sz, 192, 3.6 * sz);
+      // the river band joins them
+      g.fillStyle = 'rgba(120,220,255,0.5)';
+      g.fillRect(0, (W.BANK_Z - 3) * sz, 192, 7 * sz);
 
       // lanes
       g.strokeStyle = 'rgba(190,215,240,0.6)';
@@ -1337,7 +1553,7 @@
       for (const lane of W.LANES) {
         g.beginPath();
         g.moveTo(lane * sx, 3 * sz);
-        g.lineTo(lane * sx, 61 * sz);
+        g.lineTo(lane * sx, (W.SZ - 3) * sz);
         g.stroke();
       }
 
@@ -1355,18 +1571,30 @@
         g.arc(c.pos.x * sx, c.pos.z * sz, 4, 0, Math.PI * 2);
         g.fill();
       }
-      // epic lairs, the warden and loose shards
+      // epic lairs: a coloured diamond plus a letter, always on the minimap
       for (const e of this.epics) {
-        if (!e.alive) continue;
-        g.fillStyle = '#ffe6a6';
+        const ex = e.pos.x * sx, ez = e.pos.z * sz;
+        const color = e.type === 'drake' ? '#9fe9ff' : '#ffe6a6';
+        g.globalAlpha = e.alive ? 1 : 0.32;
+        g.fillStyle = color;
         g.beginPath();
-        g.arc(e.pos.x * sx, e.pos.z * sz, 4.2, 0, Math.PI * 2);
+        g.moveTo(ex, ez - 5);
+        g.lineTo(ex + 5, ez);
+        g.lineTo(ex, ez + 5);
+        g.lineTo(ex - 5, ez);
+        g.closePath();
         g.fill();
-        g.strokeStyle = 'rgba(255,230,166,0.55)';
+        g.strokeStyle = color;
         g.lineWidth = 1;
         g.beginPath();
-        g.arc(e.pos.x * sx, e.pos.z * sz, 7, 0, Math.PI * 2);
+        g.arc(ex, ez, 8, 0, Math.PI * 2);
         g.stroke();
+        g.fillStyle = '#06131f';
+        g.font = 'bold 7px monospace';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(e.type === 'drake' ? 'D' : 'W', ex, ez + 1);
+        g.globalAlpha = 1;
       }
       for (const pk of this.pickups) {
         g.fillStyle = '#d8fbff';
@@ -1411,14 +1639,14 @@
       if (this.state === 'title') {
         this.titleTime = (this.titleTime || 0) + dt;
         const a = this.titleTime * 0.14 + 2.0;
-        this.camera.position.set(-58 + Math.sin(a) * 7, 9 + Math.sin(this.titleTime * 0.4) * 2, 33 + Math.cos(a) * 8);
-        this.camera.lookAt(48, 9, 33);
+        this.camera.position.set(-30 + Math.sin(a) * 7, 12 + Math.sin(this.titleTime * 0.4) * 2, W.RIVER + Math.cos(a) * 8);
+        this.camera.lookAt(W.CX, 9, W.RIVER);
         this.world.flushDirty();
         this.world.updateRiver(dt);
         return;
       }
 
-      if (this.state === 'paused' || this.state === 'over') {
+      if (this.state === 'paused' || this.state === 'over' || this.state === 'shop') {
         this.world.flushDirty();
         this.particles.update(dt * 0.25);
         return;
@@ -1474,28 +1702,28 @@
 
       if (name === 'battle') {
         // Bara duels VESKA in mid lane while both waves crash together
-        this.player.pos.set(46, W.WALK_BLUE, 25.5);
-        this.player.yaw = 0.16;
+        this.player.pos.set(W.CX - 1.4, W.WALK_BLUE, 23.8);
+        this.player.yaw = 0.08;
         this.player.pitch = 0.01;
         if (this.rival) {
-          this.rival.pos.set(49.5, W.WALK_BLUE, 32.6);
+          this.rival.pos.set(W.CX + 1.5, W.WALK_BLUE, 29.6);
           this.rival.yaw = Math.PI;
           this.rival.placeMesh();
           this.rival.updateBar();
         }
         const types = ['melee', 'melee', 'caster'];
         for (let i = 0; i < 3; i++) {
-          const b = new UL.Minion(this, 'blue', 48 + (i - 1) * 1.5, types[i]);
-          b.pos.set(47 + (i - 1) * 1.6, W.WALK_BLUE, 28 + i * 0.7);
+          const b = new UL.Minion(this, 'blue', W.CX + (i - 1) * 1.5, types[i]);
+          b.pos.set(W.CX - 1 + (i - 1) * 1.6, W.WALK_BLUE, 26.4 + i * 0.7);
           b.placeMesh();
           b.updateBar();
           this.units.push(b);
-          const r = new UL.Minion(this, 'red', 48 + (i - 1) * 1.5, types[i]);
-          r.pos.set(48 + (i - 1) * 1.6, W.WALK_BLUE, 32 + i * 0.7);
+          const r = new UL.Minion(this, 'red', W.CX + (i - 1) * 1.5, types[i]);
+          r.pos.set(W.CX + (i - 1) * 1.6, W.WALK_BLUE, 29.2 + i * 0.7);
           r.placeMesh();
           r.updateBar();
           this.units.push(r);
-          this.particles.burst(new THREE.Vector3(48 + (i - 1) * 2, W.WALK_BLUE + 1, 31), 0xffd9a0, 6, { spread: 3, up: 2, life: 0.7 });
+          this.particles.burst(new THREE.Vector3(W.CX + (i - 1) * 2, W.WALK_BLUE + 1, 28.4), 0xffd9a0, 6, { spread: 3, up: 2, life: 0.7 });
         }
         this.waveNo = 4; this.waveTimer = 16;
         this.gold = 1480; this.kills = 5; this.cs = 41; this.blockScore = 27;
@@ -1511,9 +1739,9 @@
         this.allowLock = false;
       } else if (name === 'epic') {
         // Leto faces the Cloud Drake in its stormstone lair
-        this.player.pos.set(16.5, W.WALK_BLUE, 17.2);
+        this.player.pos.set(30.5, W.WALK_BLUE, 19.2);
         this.player.yaw = 0.02;
-        this.player.pitch = 0.14;
+        this.player.pitch = 0.12;
         this.buffs.drake = true;
         this.buffs.whaleT = 62;
         this._buffSig = '';
@@ -1523,7 +1751,7 @@
           drake.updateBar();
           this.particles.burst(new THREE.Vector3(drake.pos.x, drake.pos.y + 2, drake.pos.z), 0x9fe9ff, 16, { spread: 4, up: 3, life: 0.9 });
         }
-        this.pickups.push(new UL.Pickup(this, new THREE.Vector3(20.5, W.WALK_BLUE, 23), 0x9fe9ff));
+        this.pickups.push(new UL.Pickup(this, new THREE.Vector3(35.5, W.WALK_BLUE, 23), 0x9fe9ff));
         this.waveNo = 6; this.waveTimer = 11;
         this.gold = 2260; this.kills = 8; this.cs = 63; this.blockScore = 44;
         this.score = { blue: 8, red: 3 };
@@ -1532,8 +1760,66 @@
         this.updateHud();
         this.state = 'paused';
         this.allowLock = false;
+      } else if (name === 'river') {
+        // standing on the south bank, looking up the water band to the red island
+        this.player.pos.set(W.CX, W.WALK_BLUE, 31);
+        this.player.yaw = 0;
+        this.player.pitch = 0.05;
+        for (let i = 0; i < 4; i++) {
+          const ally = new UL.Minion(this, 'blue', W.CX + (i - 1.5) * 1.4, i % 3 === 0 ? 'caster' : 'melee');
+          ally.pos.set(W.CX + (i - 1.5) * 1.4, W.WALK_BLUE, 35.5 + i * 0.6);
+          ally.placeMesh(); ally.updateBar(); this.units.push(ally);
+          const foe = new UL.Minion(this, 'red', W.CX + (i - 1.5) * 1.4, i % 3 === 0 ? 'caster' : 'melee');
+          foe.pos.set(W.CX + (i - 1.5) * 1.4, W.WALK_BLUE, 38.4 + i * 0.5);
+          foe.placeMesh(); foe.updateBar(); this.units.push(foe);
+        }
+        this.waveNo = 5; this.waveTimer = 9;
+        this.gold = 1720; this.kills = 6; this.cs = 48; this.blockScore = 33;
+        this.score = { blue: 6, red: 3 };
+        this.time = 388;
+        this.syncCamera();
+        this.updateHud();
+        this.state = 'paused';
+        this.allowLock = false;
+      } else if (name === 'jungle') {
+        // the west lane, looking east down the moss trail into the drake lair
+        this.player.pos.set(19, W.WALK_BLUE, 27);
+        this.player.yaw = Math.atan2(11, -1);
+        this.player.pitch = -0.02;
+        const drake = this.epics[0];
+        if (drake) {
+          drake.hp = Math.round(drake.maxHp * 0.72);
+          drake.updateBar();
+        }
+        this.waveNo = 7; this.waveTimer = 14;
+        this.gold = 2140; this.kills = 7; this.cs = 57; this.blockScore = 39;
+        this.score = { blue: 7, red: 3 };
+        this.time = 472;
+        this.syncCamera();
+        this.updateHud();
+        this.state = 'paused';
+        this.allowLock = false;
+      } else if (name === 'lair') {
+        // inside the drake's lair: the beast, its rune ring and the beacon above
+        this.player.pos.set(30.2, W.WALK_BLUE, 19.4);
+        this.player.yaw = 0;
+        this.player.pitch = 0.1;
+        const drake = this.epics[0];
+        if (drake) {
+          drake.hp = Math.round(drake.maxHp * 0.68);
+          drake.updateBar();
+          this.particles.burst(new THREE.Vector3(drake.pos.x, drake.pos.y + 2, drake.pos.z), 0x9fe9ff, 18, { spread: 4, up: 3, life: 0.9 });
+        }
+        this.waveNo = 7; this.waveTimer = 12;
+        this.gold = 2010; this.kills = 7; this.cs = 55; this.blockScore = 37;
+        this.score = { blue: 7, red: 3 };
+        this.time = 466;
+        this.syncCamera();
+        this.updateHud();
+        this.state = 'paused';
+        this.allowLock = false;
       } else if (name === 'win') {
-        this.player.pos.set(48, W.WALK_BLUE, 21);
+        this.player.pos.set(W.CX, W.WALK_BLUE, 21);
         this.player.gravUp = 1;
         this.player.yaw = 0;
         this.player.pitch = 0.06;
@@ -1552,6 +1838,8 @@
 
   UL.Game = Game;
   UL.CHAMPS = CHAMPS;
+  UL.ITEMS = ITEMS;
+  UL.SHOP_CATS = SHOP_CATS;
   UL.Sound = Sound;
 
   window.addEventListener('DOMContentLoaded', () => {
