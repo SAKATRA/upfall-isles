@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>UPFALL LEGENDS — a voxel MOBA across the sky river</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<!-- ============ HUD ============ -->
+<div id="hud" class="hidden">
+  <div class="hud-top">
+    <div class="corebars">
+      <div class="corebar blue">
+        <span class="lbl">SKYWARD CORE</span>
+        <div class="track"><i id="coreBlue"></i></div>
+      </div>
+      <div class="corebar red">
+        <span class="lbl">DUSKFALL CORE</span>
+        <div class="track"><i id="coreRed"></i></div>
+      </div>
+    </div>
+    <div class="clock">
+      <div id="timer">00:00</div>
+      <div id="waveLabel">WAVE 1 IN 8s</div>
+    </div>
+    <div class="grav" id="grav">
+      <span class="arrow" id="gravArrow">▼</span>
+      <span class="txt" id="gravText">GRAVITY DOWN</span>
+    </div>
+  </div>
+
+  <div class="hud-side">
+    <div class="stat"><span>KILLS</span><b id="kills">0</b></div>
+    <div class="stat"><span>GOLD</span><b id="gold">0</b></div>
+    <div class="stat"><span>BLOCKS</span><b id="blocks">0</b></div>
+  </div>
+
+  <canvas id="minimap" width="192" height="128"></canvas>
+
+  <div class="hud-bottom">
+    <div class="self">
+      <div class="champ" id="champName">KIKI · STORM FOX</div>
+      <div class="hp"><i id="selfHp"></i><span id="selfHpTxt">620 / 620</span></div>
+    </div>
+    <div class="hotbar" id="hotbar"></div>
+    <div class="skills">
+      <div class="skill" id="skillQ"><b>Q</b><span id="cdQ">STORM ORB</span></div>
+      <div class="skill" id="skillShift"><b>SHIFT</b><span id="cdDash">DASH</span></div>
+    </div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+</div>
+
+<!-- ============ TITLE / CHAMPION SELECT ============ -->
+<div id="title" class="screen">
+  <div class="vignette"></div>
+  <div class="title-inner">
+    <div class="eyebrow">VOXEL MOBA · THREE LANES · ONE SKY RIVER</div>
+    <h1>UPFALL<br /><span>LEGENDS</span></h1>
+    <p class="tagline">
+      Two floating bases face each other across a river of sky.
+      Cross the line and gravity turns over — you fall <em>upward</em>
+      onto the enemy island and keep walking.
+    </p>
+
+    <div class="champ-label">YOUR CHAMPION</div>
+    <div class="cards" id="cards">
+      <button class="card sel" data-champ="kiki">
+        <div class="portrait kiki"><i></i></div>
+        <div class="cname">KIKI</div>
+        <div class="ctitle">Storm Fox</div>
+        <div class="cdesc">Ranged mage. Throws a storm orb, dashes on a gust, and breaks the sky river's rule.</div>
+        <div class="cstat"><span>HP 620</span><span>RNG 8.5</span><span>Q STORM ORB</span></div>
+      </button>
+    </div>
+
+    <button id="startBtn" class="start">ENTER THE SKY RIVER</button>
+
+    <div class="controls">
+      <span><b>WASD</b> move</span><span><b>MOUSE</b> look</span><span><b>SPACE</b> jump</span>
+      <span><b>LMB</b> attack / mine</span><span><b>RMB</b> place block</span><span><b>1-8</b> blocks</span>
+      <span><b>Q</b> storm orb</span><span><b>SHIFT</b> dash</span><span><b>ESC</b> pause</span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PAUSE ============ -->
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>PAUSED</h2>
+    <p>Click to return to the battle.</p>
+    <button class="start" id="resumeBtn">RESUME</button>
+    <button class="ghost" id="quitBtn">ABANDON MATCH</button>
+  </div>
+</div>
+
+<!-- ============ END ============ -->
+<div id="ending" class="screen hidden">
+  <div class="vignette"></div>
+  <div class="panel">
+    <div class="endtag" id="endTag">VICTORY</div>
+    <h2 id="endTitle">DUSKFALL CORE SHATTERED</h2>
+    <p id="endSub">The sky river runs quiet again.</p>
+    <div class="endstats">
+      <div><span>TIME</span><b id="endTime">00:00</b></div>
+      <div><span>KILLS</span><b id="endKills">0</b></div>
+      <div><span>GOLD</span><b id="endGold">0</b></div>
+      <div><span>BLOCKS</span><b id="endBlocks">0</b></div>
+    </div>
+    <button class="start" id="againBtn">PLAY AGAIN</button>
+  </div>
+</div>
+
+<div id="err"></div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
