@@ -7,13 +7,14 @@ islands face each other across a glowing "sky river"; crossing it flips gravity,
 onto the enemy island's underside and keep walking. Original names, art, characters and sound (Kiki,
 Bara, Leto; Skyward vs Duskfall; VESKA; Cloud Drake / Skywhale; Heart Crystal cores).
 
-Stage 3 (current) is the complete playable match: three selectable heroes, three minion types, six
-towers, two cores, an enemy AI champion, recall, two epic monsters with buffs, a full MOBA HUD, an
-item shop (Physical / Magic / Tank lines), hoverable skill tooltips, WebAudio sound, a pooled
-particle system, title screen, pause and end screens. The map is connected across the river: the
-islands overlap at the banks (`BANK_Z` / `oppositeZ`), so you can walk from the blue island, through
-the gravity line, onto the red island without a gap. Stage 1 was the single-hero core, Stage 2 added
-the roster/AI/epics.
+v5 (current) is the complete playable 3-versus-3 match: three selectable heroes, three minion types,
+six towers, two cores, five AI champions (two allies + three enemies), recall, two epic monsters with
+buffs, a full MOBA HUD with a team kills/gold panel, an item shop (Physical / Magic / Tank lines),
+hoverable skill tooltips, WebAudio sound, a pooled particle system, title screen, pause and end
+screens. The map is connected across the river: the islands overlap at the banks (`BANK_Z` /
+`oppositeZ`), so you can walk from the blue island, through the gravity line, onto the red island
+without a gap. Stage 1 was the single-hero core, Stage 2 added the roster/AI/epics, v3 the joined
+river + shop + tooltips, v5 the 3v3 lane AI.
 
 ## Layout
 - `game/` — the whole game, plain static files, no build step.
@@ -26,13 +27,15 @@ the roster/AI/epics.
   - `js/world.js` — voxel grid (`SX = 128`, `SZ = 80`), twin-island generation (red = blue mirrored
     through `MIRROR_Y`), epic lairs carved at `WORLD.EPIC_SPOTS`, chunk meshing, river particles,
     clouds. Exports all geometry constants on `UL.WORLD`.
-  - `js/entities.js` — minions, towers, cores, the rival champion `RivalChamp` (VESKA),
-    `EpicMonster`, crystal `Pickup`, projectiles, health bars and all voxel model builders.
+  - `js/entities.js` — minions, towers, cores, the AI champion `AIHero` (one per lane per team;
+    `UL.AI_HEROES` names VESKA / NUVARA / OBREN), `EpicMonster`, crystal `Pickup`, projectiles,
+    health bars and all voxel model builders.
   - `js/game.js` — renderer, player, gravity flip, block mine/place, heroes and abilities, the
-    `ITEMS` shop (`buyItem`/`openShop`/`renderShop`), skill tooltips (`bindSkillTips`), AI
-    bookkeeping, recall, buffs, waves, HUD, minimap, match rules, `Sound`, `ParticleField`, and the
-    scripted `?shot=` scenes. Exposes globals `UL.ITEMS`, `UL.SHOP_CATS` and `window.GAME` (which
-    also carries `UL`) for the `.tools/` scripts.
+    `ITEMS` shop (`buyItem`/`openShop`/`renderShop`), skill tooltips (`bindSkillTips`), the hero
+    roster (`heroRoster`/`spawnAISlot`), AI skills (`AI_SKILLS`/`aiCast`), team score and gold,
+    recall, buffs, waves, HUD, minimap, match rules, `Sound`, `ParticleField`, and the scripted
+    `?shot=` scenes. Exposes globals `UL.ITEMS`, `UL.SHOP_CATS` and `window.GAME` (which also
+    carries `UL`) for the `.tools/` scripts.
   - `css/style.css` — all UI in CSS.
   - `vendor/three.min.js` — vendored Three.js UMD build (global `THREE`).
 - `screenshots/` — the four hand-in screenshots, JPEG: `1-cover.jpg` (hero select), `2-lane.jpg`,
@@ -52,6 +55,9 @@ the roster/AI/epics.
   - `verify-v3.mjs` — the five v3 hand-in points: controls not inverted in both gravities, the river
     crossing connects the map, jungle + both lairs render, one item per shop category buys and
     changes stats, hero cards/HUD show skill text. Writes to `out/verify3/`.
+  - `verify-v5.mjs` — the 3v3: five AI champions on their lanes, team kills/gold HUD, lane push,
+    30% retreat, 12 s respawn, 120 s of AI fighting, plus a win (player attacks the core) and a loss
+    (red champions raze the exposed core).
   - `verify-v2.mjs` — mouse/A-D directions in both gravities, river/jungle screenshots to
     `out/verify/`, one item bought per shop category (older stage-2 checks).
   - `smoke.mjs` — fast load check: no page/console errors, `GAME.start()` reaches the playing state.
@@ -77,8 +83,8 @@ the roster/AI/epics.
   (Node 22+ runs the `.ts` files directly; writes `out/dossier.json`).
 - Playtest: `node .tools/play.mjs` — drives the game in headless Edge. Quick load/state check:
   `node .tools/smoke.mjs`.
-- v3 verification: `node .tools/verify-v3.mjs` — the current acceptance sweep (controls, river
-  connection, lairs, shop purchases, skill text).
+- v5 verification: `node .tools/verify-v5.mjs` — the 3v3 sweep (roster, team HUD, lane AI,
+  retreat, respawn, win and loss). Run `verify-v3.mjs` too: it is still the v3 regression sweep.
 - Perf sanity: `node .tools/info.mjs` (draw calls/triangles) and `node .tools/fps.mjs` (frame rate) —
   both need the game served on 8123 first.
 - Screenshots: with `game/` served on 8123, `node .tools/shots-v3.mjs` writes all four
@@ -97,6 +103,12 @@ the roster/AI/epics.
   island is mirrored. The player's own flip is driven by `gravUp` instead.
 - Lanes are `LANES = [14, 64, 114]` (`LANE_HALF = 2`). Towers at `TOWER_Z = 19`; cores at
   `CORE_Z = 8`; hero spawn `SPAWN_Z = 13`; south island reaches the river at `BANK_Z = 40`.
+- The player holds mid; `heroRoster()` gives the other two heroes top/bottom for blue and
+  NUVARA/VESKA/OBREN to red. A hero's `slot` is its roster entry, which is what `spawnAISlot`
+  rebuilds after the 12 s respawn. `GAME.rival` still points at VESKA.
+- AI heroes stay within ±6 of their lane x while that lane's enemy tower stands; once it falls
+  `laneGoal()` sends them to the enemy core and the clamp widens. They ignore epics (only the
+  player may aggro them). They retreat at 30% HP and heal at their own core.
 - Epic lairs: Cloud Drake at (30, 26), Skywhale at (98, 26) — `WORLD.EPIC_SPOTS`; `LAIR_R = 5.2`.
   The lairs are carved into the blue jungle and world decoration skips them.
 - Epics are neutral and only heroes may aggro them (`nearestEnemy` filters them for minions/towers);
@@ -115,5 +127,6 @@ the roster/AI/epics.
 - `game/` is dossier "source" except `game/vendor/` and `*.min.js`; keep it small and free of stray
   files — the scorer caps file count, bytes and screenshot sizes.
 - The entry is built only in Freebuff; sessions are recorded by `makefun`.
-- `main.ts`'s header comment still says "stage 2"; the code and README are v3 — don't trust that
-  comment when judging current features.
+- Team score (`GAME.score`) counts champion kills only; team gold (`GAME.teamGold`) is fed by
+  `awardGold(team, n)`, and blue's pool is also the player's purse (purchases subtract from it).
+- `main.ts`'s header comment now says v5; the code and README are v5.

@@ -34,6 +34,17 @@
     }
   };
 
+  /* Every AI champion casts one named skill on its own cooldown. The two ally
+     skills reuse the player's effects, so the whole roster reads as one set. */
+  const AI_SKILLS = {
+    veska: { name: 'DUSK LANCE', cd: 6.5, dmg: 64, kind: 'bolt', color: 0xffb08f, radius: 0.3 },
+    nuvara: { name: 'SHADE VOLLEY', cd: 5.5, dmg: 46, kind: 'fan', color: 0xffc9a0, radius: 0.2 },
+    obren: { name: 'EMBER SLAM', cd: 7.5, dmg: 86, kind: 'slam', color: 0xffa060, radius: 0.4 },
+    kiki: { name: 'STORM ORB', cd: 6.0, dmg: 62, kind: 'bolt', color: 0xc9b4ff, radius: 0.36 },
+    bara: { name: 'GALE CUT', cd: 6.0, dmg: 84, kind: 'arc', color: 0xc6fff2, radius: 0.3 },
+    leto: { name: 'BOOM ROCKET', cd: 7.0, dmg: 78, kind: 'rocket', color: 0xffb066, radius: 0.34 }
+  };
+
   /* ---------------- item shop ---------------- */
   /* Three lines, three items each: Physical buys attack damage, Magic buys
      ability power, Tank buys health and armour. Bought in base with gold. */
@@ -297,10 +308,13 @@
       // stage 2 state: hero buffs, team score, epics, pickups and UX
       this.buffs = { drake: false, whaleT: 0 };
       this.score = { blue: 0, red: 0 };
+      this.teamGold = { blue: 0, red: 0 };
       this.cs = 0;
       this.pickups = [];
       this.pending = [];
       this.epics = [];
+      this.aiHeroes = [];
+      this.roster = [];
       this.rival = null;
       this.muted = false;
       this.shopOpen = false;
@@ -388,7 +402,9 @@
         dead: $('dead'), deadTimer: $('deadTimer'), muteTag: $('muteTag'),
         epicTag: $('epicTag'), shop: $('shop'), shopGold: $('shopGold'),
         shopCats: $('shopCats'), shopHint: $('shopHint'), itemSlots: $('itemSlots'),
-        skillTip: $('skillTip'), adStat: $('adStat'), apStat: $('apStat'), armorStat: $('armorStat')
+        skillTip: $('skillTip'), adStat: $('adStat'), apStat: $('apStat'), armorStat: $('armorStat'),
+        teamKillsBlue: $('teamKillsBlue'), teamKillsRed: $('teamKillsRed'),
+        teamGoldBlue: $('teamGoldBlue'), teamGoldRed: $('teamGoldRed')
       };
       this.mm = this.dom.minimap.getContext('2d');
       this.dom.timer.parentElement.style.opacity = 1;
@@ -576,6 +592,36 @@
       };
     }
 
+    /* where a team's champions regroup: their own core, on that lane */
+    basePoint(team, lane) {
+      return { x: lane, z: team === 'blue' ? W.SPAWN_Z + 2 : W.oppositeZ(W.SPAWN_Z + 2) };
+    }
+
+    /* the three heroes of each side. The player holds mid; the two heroes the
+       player did not pick defend top and bottom. Duskfall fields NUVARA in the
+       top lane, VESKA in the middle and OBREN in the bottom lane. */
+    heroRoster(champId) {
+      const allies = ['kiki', 'bara', 'leto'].filter((id) => id !== champId);
+      const allySlot = (id, lane) => {
+        const c = CHAMPS[id];
+        return {
+          id: id, team: 'blue', lane: lane, key: 'blue-' + lane,
+          stats: {
+            name: c.name, title: c.title, skill: c.abilityName,
+            hp: Math.round(c.hp * 1.08), dmg: c.dmg, range: c.range,
+            speed: c.speed, atkInterval: 1.1, bounty: 190
+          }
+        };
+      };
+      return [
+        allySlot(allies[0], W.LANES[0]),
+        allySlot(allies[1], W.LANES[2]),
+        { id: 'nuvara', team: 'red', lane: W.LANES[0], key: 'red-top', stats: UL.AI_HEROES.nuvara },
+        { id: 'veska', team: 'red', lane: W.CX, key: 'red-mid', stats: UL.AI_HEROES.veska },
+        { id: 'obren', team: 'red', lane: W.LANES[2], key: 'red-bot', stats: UL.AI_HEROES.obren }
+      ];
+    }
+
     start(champId) {
       Sound.init();
       this.selectedChamp = champId;
@@ -593,9 +639,11 @@
       this.pickups = [];
       this.pending = [];
       this.rival = null;
+      this.aiHeroes = [];
       this.epics = [];
       this.buffs = { drake: false, whaleT: 0 };
       this.score = { blue: 0, red: 0 };
+      this.teamGold = { blue: 0, red: 0 };
       this.cs = 0;
       this._buffSig = '';
       this._itemSig = '';
@@ -618,9 +666,14 @@
         this.units.push(t1, t2);
       }
 
-      // the enemy champion holds mid, and the epics wait in their lairs
-      this.rival = new UL.RivalChamp(this);
-      this.units.push(this.rival);
+      // 3 versus 3: two AI allies and three Duskfall champions, one per lane
+      this.roster = this.heroRoster(champId);
+      for (const slot of this.roster) {
+        const hero = new UL.AIHero(this, slot);
+        this.aiHeroes.push(hero);
+        this.units.push(hero);
+        if (slot.team === 'red' && slot.lane === W.CX) this.rival = hero;
+      }
       for (const spot of W.EPIC_SPOTS) {
         const epic = new UL.EpicMonster(this, spot);
         this.epics.push(epic);
@@ -773,6 +826,7 @@
       this.playerUnit.alive = false;
       p.recallT = 0;
       this.score.red += 1;
+      this.awardGold('red', 190);
       this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0xffb08f, 26, { spread: 6, up: 3.5, life: 0.8 });
       this.toast('YOU FELL — RESPAWNING AT THE CORE');
       Sound.death();
@@ -1186,14 +1240,64 @@
       if (src.kind === 'champ') Sound.hit();
     }
 
+    /* an AI champion's one named skill: a bolt, a fan of arrows, a wind arc
+       or a close-range slam, all aimed at the foe it is already fighting */
+    aiCast(src, foe) {
+      const kit = AI_SKILLS[src.id];
+      if (!kit) return 6;
+      const from = new THREE.Vector3(src.pos.x, src.pos.y + 1.2, src.pos.z);
+      const aim = Math.atan2(foe.pos.x - src.pos.x, foe.pos.z - src.pos.z);
+
+      if (kit.kind === 'slam' || kit.kind === 'arc') {
+        const reach = kit.kind === 'slam' ? 4.6 : 6.2;
+        for (const u of this.units.slice()) {
+          if (!u.alive || u.team === src.team) continue;
+          const dx = u.pos.x - src.pos.x, dz = u.pos.z - src.pos.z;
+          const d = Math.hypot(dx, dz);
+          if (d > reach || Math.abs(u.pos.y - src.pos.y) > 9) continue;
+          if (kit.kind === 'arc' && d > 0.1 && (dx * Math.sin(aim) + dz * Math.cos(aim)) / d < 0.2) continue;
+          u.takeDamage(kit.dmg, src);
+          this.particles.burst(new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z), kit.color, 9, { spread: 2.6, up: 2, life: 0.45 });
+        }
+        for (let i = 0; i < 8; i++) {
+          const a = aim + (i / 7 - 0.5) * (kit.kind === 'slam' ? 6.28 : 1.7);
+          this.particles.burst(new THREE.Vector3(
+            src.pos.x + Math.sin(a) * (1.2 + i * 0.28), src.pos.y + 0.9,
+            src.pos.z + Math.cos(a) * (1.2 + i * 0.28)
+          ), kit.color, 4, { spread: 1.4, up: 0.8, life: 0.5 });
+        }
+        this.impact(new THREE.Vector3(src.pos.x, src.pos.y + 1, src.pos.z), src.team);
+        Sound.cast();
+        return kit.cd;
+      }
+
+      if (kit.kind === 'fan') {
+        for (let i = -1; i <= 1; i++) {
+          const a = aim + i * 0.17;
+          this.launchProjectile({
+            from: from.clone(), dir: new THREE.Vector3(Math.sin(a), 0, Math.cos(a)),
+            speed: 30, dmg: kit.dmg, team: src.team, color: kit.color, radius: kit.radius, ttl: 1.5
+          });
+        }
+      } else {
+        this.launchProjectile({
+          from: from.clone(), target: foe, speed: 30, dmg: kit.dmg, team: src.team,
+          color: kit.color, radius: kit.radius, splash: kit.kind === 'rocket' ? 3.8 : 0
+        });
+      }
+      this.particles.burst(from, kit.color, 10, { spread: 2, up: 1.2, life: 0.4 });
+      Sound.cast();
+      return kit.cd;
+    }
+
     nearestEnemy(unit, range, preferMinion) {
       let best = null, bestScore = Infinity;
       const py = unit.pos ? unit.pos.y : 0;
       for (const u of this.units) {
         if (!u.alive || u.team === unit.team) continue;
         if (u === this.playerUnit && !this.player.alive) continue;
-        // epics are hero business: minions and towers keep to the lanes
-        if (u.kind === 'epic' && unit.kind !== 'champ') continue;
+        // epics are the player's business: minions, towers and AI heroes keep to the lanes
+        if (u.kind === 'epic' && (unit.kind !== 'champ' || unit.type === 'ai')) continue;
         const dx = u.pos.x - unit.pos.x, dz = u.pos.z - unit.pos.z;
         const d = Math.hypot(dx, dz);
         if (d > range || Math.abs(u.pos.y - py) > 14) continue;
@@ -1204,38 +1308,50 @@
       return best;
     }
 
+    /* team gold: the blue pool is the player's purse plus what the allies earn */
+    awardGold(team, n) {
+      if (!n) return;
+      this.teamGold[team] += n;
+      if (team === 'blue') this.gold += n;
+    }
+
     onUnitDeath(u, killer) {
       const idx = this.units.indexOf(u);
       if (idx >= 0) this.units.splice(idx, 1);
       const pos = new THREE.Vector3(u.pos.x, u.pos.y + 1, u.pos.z);
+      const killerTeam = killer && killer.team;
 
       if (u.kind === 'epic') {
         this.grantEpic(u.type, pos);
         this.kills += 1;
-        this.score.blue += 1;
-        this.gold += 250;
+        this.awardGold(killerTeam === 'red' ? 'red' : 'blue', 250);
         this.particles.burst(pos, u.type === 'drake' ? 0x9fe9ff : 0xfff0c0, 44, { spread: 8, up: 4.5, life: 1.1, size: 1.4 });
         this.impact(pos, 'crystal');
         return;
       }
 
       if (u.kind === 'minion') {
-        this.gold += u.gold || 10;
-        if (killer && killer.team === 'blue') this.cs += 1;
+        // the lane that lands the last hit banks the gold
+        this.awardGold(killerTeam === 'red' ? 'red' : 'blue', u.gold || 10);
+        if (killerTeam === 'blue') this.cs += 1;
         this.particles.burst(pos, u.team === 'blue' ? 0x6fc6ff : 0xff8a6a, 8, { spread: 2.4, up: 1.6, life: 0.4 });
       } else if (u.kind === 'champ') {
-        this.gold += u.gold || 180;
-        this.kills += 1;
-        this.score.blue += 1;
+        // a fallen champion scores for the other side and its gold goes there
+        const winner = u.team === 'blue' ? 'red' : 'blue';
+        const bounty = u.gold || 180;
+        this.score[winner] += 1;
+        this.awardGold(winner, bounty);
+        if (winner === 'blue') this.kills += 1;
         this.particles.burst(pos, 0xffb08f, 30, { spread: 5, up: 3.4, life: 0.9 });
-        if (u === this.rival) {
-          this.toast('VESKA FELL — SHE RETURNS IN 28s');
-          this.pending.push({ t: 28, fn: () => this.spawnRival() });
+        if (u.slot) {
+          const ai = this.aiHeroes.indexOf(u);
+          if (ai >= 0) this.aiHeroes.splice(ai, 1);
+          this.pending.push({ t: 12, fn: () => this.spawnAISlot(u.slot) });
+          this.toast(u.name + ' FELL · BACK IN 12s');
         }
       } else if (u.kind === 'tower') {
-        this.gold += 180;
         this.kills += 1;
-        this.score.blue += 1;
+        this.awardGold(killerTeam === 'red' ? 'red' : 'blue', 180);
         this.particles.burst(pos, 0xffd27a, 30, { spread: 5, up: 3, life: 0.9 });
         this.toast('TOWER DESTROYED');
       } else if (u.kind === 'core') {
@@ -1277,7 +1393,7 @@
       const p = this.player;
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.4);
       if (pickup.color === 0xfff0c0) this.buffs.whaleT = Math.max(this.buffs.whaleT, 30);
-      this.gold += 175;
+      this.awardGold('blue', 175);
       this.particles.burst(pickup.pos, pickup.color, 22, { spread: 3.6, up: 3, life: 0.7 });
       this.toast('SKY SHARD · +175 GOLD · HEALED');
       Sound.coin();
@@ -1327,6 +1443,7 @@
       if (p.items.length >= MAX_ITEMS) { this.toast('ITEM SLOTS FULL (6)'); return false; }
       if (this.gold < it.cost) { this.toast('NOT ENOUGH GOLD FOR ' + it.name); return false; }
       this.gold -= it.cost;
+      this.teamGold.blue = Math.max(0, this.teamGold.blue - it.cost);
       p.items.push(it.id);
       this.recalcStats();
       this.particles.burst(new THREE.Vector3(p.pos.x, p.pos.y + 1, p.pos.z), 0xffe6a6, 18, { spread: 3, up: 2.6, life: 0.6 });
@@ -1405,17 +1522,21 @@
       if (this.dom.armorStat) this.dom.armorStat.textContent = '+' + p.armor;
     }
 
-    spawnRival() {
-      if (this.state !== 'playing') return;
-      const rival = new UL.RivalChamp(this);
-      this.rival = rival;
-      this.units.push(rival);
-      this.toast('VESKA HAS RETURNED TO MID');
+    /* bring a fallen AI champion back on the lane it owns */
+    spawnAISlot(slot) {
+      if (this.state !== 'playing' || !slot) return;
+      const hero = new UL.AIHero(this, slot);
+      this.aiHeroes.push(hero);
+      this.units.push(hero);
+      if (slot.team === 'red' && slot.lane === W.CX) this.rival = hero;
+      const laneName = slot.lane === W.CX ? 'MID' : (slot.lane < W.CX ? 'TOP' : 'BOTTOM');
+      this.toast(hero.name + ' IS BACK ON ' + laneName);
     }
 
     /* per-frame work for buffs, epics' shards and respawn timers */
     updateField(dt) {
-      this.gold += dt * 2.2;
+      this.awardGold('blue', dt * 2.2);
+      this.awardGold('red', dt * 2.0);
       if (this.buffs.whaleT > 0) {
         this.buffs.whaleT = Math.max(0, this.buffs.whaleT - dt);
         if (this.buffs.whaleT === 0) this.toast('SKYWHALE ROAR FADED');
@@ -1470,6 +1591,11 @@
       const next = Math.max(0, Math.ceil(this.waveTimer));
       d.waveLabel.textContent = 'WAVE ' + (this.waveNo + 1) + ' IN ' + next + 's';
       d.scoreText.textContent = this.score.blue + ' — ' + this.score.red;
+      // 3v3 team panel: champion kills and pooled gold for both sides
+      d.teamKillsBlue.textContent = String(this.score.blue);
+      d.teamKillsRed.textContent = String(this.score.red);
+      d.teamGoldBlue.textContent = Math.floor(this.teamGold.blue) + 'g';
+      d.teamGoldRed.textContent = Math.floor(this.teamGold.red) + 'g';
 
       const bc = this.blueCore, rc = this.redCore;
       if (bc) d.coreBlue.style.width = Math.max(0, (bc.hp / bc.maxHp) * 100).toFixed(1) + '%';
@@ -1600,11 +1726,16 @@
         g.fillStyle = '#d8fbff';
         g.fillRect(pk.pos.x * sx - 1.5, pk.pos.z * sz - 1.5, 3.2, 3.2);
       }
-      if (this.rival && this.rival.alive) {
-        g.fillStyle = '#ff6a4d';
+      // every AI champion, ally and enemy, one dot per lane
+      for (const h of this.aiHeroes) {
+        if (!h.alive) continue;
+        g.fillStyle = h.team === 'blue' ? '#7fd8ff' : '#ff6a4d';
         g.beginPath();
-        g.arc(this.rival.pos.x * sx, this.rival.pos.z * sz, 4, 0, Math.PI * 2);
+        g.arc(h.pos.x * sx, h.pos.z * sz, 4, 0, Math.PI * 2);
         g.fill();
+        g.strokeStyle = 'rgba(6,19,31,0.9)';
+        g.lineWidth = 1;
+        g.stroke();
       }
 
       // units
@@ -1705,11 +1836,18 @@
         this.player.pos.set(W.CX - 1.4, W.WALK_BLUE, 23.8);
         this.player.yaw = 0.08;
         this.player.pitch = 0.01;
-        if (this.rival) {
-          this.rival.pos.set(W.CX + 1.5, W.WALK_BLUE, 29.6);
-          this.rival.yaw = Math.PI;
-          this.rival.placeMesh();
-          this.rival.updateBar();
+        // the full 3v3 stands together in mid for the lane shot
+        const allySpots = [[W.CX - 5.4, 31.4], [W.CX + 5.2, 32.2]];
+        const foeSpots = [[W.CX + 1.4, 36.4], [W.CX - 3.4, 37.2]];
+        let ai = 0;
+        for (const h of this.aiHeroes) {
+          if (!h.alive) continue;
+          const spot = h.team === 'blue' ? allySpots[ai % 2] : foeSpots[ai % 2];
+          ai += 1;
+          h.pos.set(spot[0], W.WALK_BLUE, spot[1]);
+          h.yaw = h.team === 'blue' ? 0 : Math.PI;
+          h.placeMesh();
+          h.updateBar();
         }
         const types = ['melee', 'melee', 'caster'];
         for (let i = 0; i < 3; i++) {
@@ -1833,6 +1971,11 @@
         if (this.redCore) this.redCore.takeDamage(99999, this.playerUnit);
         this.updateHud();
       }
+
+      // the team panel reads the scripted match, not the empty pre-match pools
+      this.teamGold.blue = Math.max(this.teamGold.blue, Math.floor(this.gold) + 1450);
+      this.teamGold.red = Math.max(this.teamGold.red, 2600 + this.score.red * 190);
+      this.updateHud();
     }
   }
 

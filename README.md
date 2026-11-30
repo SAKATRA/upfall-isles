@@ -1,12 +1,12 @@
-<!-- v3: the public entry point for UPFALL LEGENDS — how to run it, what stage 3 adds
-     (joined river, item shop, skill tooltips) and the controls. -->
+<!-- v5: the public entry point for UPFALL LEGENDS — how to run it, what v5 adds
+     (3 versus 3 with lane AI on both sides) and the controls. -->
 # upfall-isles
 
 [![make.fun · make-minecraft-01](https://make.fun/badge/make-minecraft-01.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
 [![rank](https://make.fun/badge/make-minecraft-01/SAKATRA/upfall-isles/rank.svg)](https://make.fun/bounty/make-minecraft-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
 [![reward](https://make.fun/badge/make-minecraft-01/SAKATRA/upfall-isles/reward.svg)](https://make.fun/bounty/make-minecraft-01?utm_source=github&utm_medium=readme&utm_campaign=make-minecraft-01)
 
-UPFALL LEGENDS is a voxel MOBA in the desktop browser: three lanes, a jungle, and a river that flips gravity — cross it and you fall UP onto the inverted enemy island. Pick Kiki the storm-fox mage, Bara the wind sword or Leto the powder kid, lead your minions down the lanes, hold mid against the Duskfall warden VESKA, hunt the epic monsters for their buffs, then shatter the enemy Heart Crystal before they shatter yours.
+UPFALL LEGENDS is a voxel MOBA in the desktop browser: three lanes, a jungle, and a river that flips gravity — cross it and you fall UP onto the inverted enemy island. Pick Kiki the storm-fox mage, Bara the wind sword or Leto the powder kid; the other two heroes join your side as AI allies while Duskfall fields three champions of its own. Lead your minions down the lanes, hunt the epic monsters for their buffs, then shatter the enemy Heart Crystal before they shatter yours.
 
 ## Run it
 
@@ -17,10 +17,16 @@ node serve.ts              # http://localhost:8080
 
 Then open the URL in a desktop browser (Chrome or Edge). No install, no network needed — everything runs from local files and every sound is synthesised with WebAudio.
 
-## Stage 2
+## 3 versus 3 (v5)
+
+- **Your team:** you take the middle lane; the two heroes you did not pick become AI allies and hold the top and bottom lanes for you.
+- **Duskfall's team:** **NUVARA** the Gloam Hunter (top, Shade Volley), **VESKA** the Dusk Warden (mid, Dusk Lance) and **OBREN** the Cinder Bulwark (bottom, Ember Slam). Every name, silhouette and skill is original to UPFALL.
+- **Lane AI:** both sides push their lane, fight the closest minion, tower or champion, use their skill on cooldown, retreat to their core below 30% health, heal up and walk back out. A fallen champion respawns on its lane after 12 seconds.
+- **Team HUD:** champion kills and pooled gold for Skyward and Duskfall sit beside your own kills, gold, CS and the match clock. Once a lane tower falls, the champions of that lane rotate onto the exposed core.
+
+## Heroes and features
 
 - **Three heroes:** Kiki (ranged storm orb), Bara (melee Gale Cut that cleaves everything in front of her), Leto (splash-damage Boom Rocket) — chosen on the title screen.
-- **VESKA, the Dusk Warden:** an AI champion who guards the middle lane, pushes when it is clear, retreats to her core when hurt, and never chases across the sky river. Killing her respawns her after 28 seconds.
 - **Recall (B):** a 3-second channel back to the core. Moving, jumping or taking damage cancels it.
 - **Epic monsters:** the **Cloud Drake** grants permanent Stormcharge (+25% damage, +8% speed); the **Skywhale** grants the Skywhale Roar, rallying every friendly minion for 90 seconds. Each drops a crystal shard that heals and pays bonus gold.
 - **Full MOBA HUD:** team score, kills, gold, CS, blocks, wave timer, buff chips, recall channel and respawn timer.

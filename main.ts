@@ -1,4 +1,4 @@
-// UPFALL LEGENDS v3 hand-in (Node 22+, standard library only, no build step).
+// UPFALL LEGENDS v5 hand-in (Node 22+, standard library only, no build step).
 //
 // An entry is a game/ directory of static files a desktop browser loads offline, plus 3-4
 // screenshots/ renders. This program stages both beside the dossier the judge reads:

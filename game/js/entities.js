@@ -1,8 +1,9 @@
 /* ============================================================
-   entities.js — minions, towers, cores, the rival champion and
-   projectile effects. Models are built from primitives at runtime.
-   v3: units follow the mirrored island by z, which keeps the river
-   crossing (and everything standing on the red underside) upright.
+   entities.js — minions, towers, cores, the AI heroes of both
+   teams and projectile effects. Models are built from primitives.
+   v5: every lane now has an AI champion on each side (3 versus 3).
+   Units still follow the mirrored island by z, which keeps the
+   river crossing (and everything on the red underside) upright.
    ============================================================ */
 (function (UL) {
   'use strict';
@@ -309,26 +310,67 @@
     }
   }
 
-  /* ---------------- the enemy champion ---------------- */
-  /* VESKA holds the middle lane for Duskfall. She pushes when the lane is
-     clear, backs off to her core when hurt, and never chases across the river. */
-  class RivalChamp extends Unit {
-    constructor(game) {
+  /* ---------------- AI heroes ---------------- */
+  /* Three enemy champions hold Duskfall's lanes. Every one of them has its
+     own name, silhouette and skill, and all of it is original to UPFALL. */
+  const AI_HEROES = {
+    veska: {
+      name: 'VESKA', title: 'DUSK WARDEN',
+      hp: 900, dmg: 26, range: 7.2, speed: 4.5, atkInterval: 1.15, bounty: 220,
+      skill: 'DUSK LANCE'
+    },
+    nuvara: {
+      name: 'NUVARA', title: 'GLOAM HUNTER',
+      hp: 820, dmg: 24, range: 8.4, speed: 4.6, atkInterval: 1.05, bounty: 200,
+      skill: 'SHADE VOLLEY'
+    },
+    obren: {
+      name: 'OBREN', title: 'CINDER BULWARK',
+      hp: 1050, dmg: 32, range: 3.8, speed: 4.2, atkInterval: 1.3, bounty: 230,
+      skill: 'EMBER SLAM'
+    }
+  };
+
+  /* One AI champion: pushes its lane, fights whatever is closest, walks home
+     below 30% health and comes back out once it has healed up. */
+  class AIHero extends Unit {
+    constructor(game, o) {
+      const s = o.stats;
+      const z = o.team === 'blue' ? W.SPAWN_Z + 1 : W.oppositeZ(W.SPAWN_Z + 1);
       super(game, {
-        team: 'red', kind: 'champ', type: 'rival',
-        pos: new THREE.Vector3(W.CX, game.world.walkY(W.RIVER + 8), W.RIVER + 8),
-        hp: 1180, dmg: 32, range: 7.2, speed: 4.5, atkInterval: 1.15,
-        radius: 0.5, height: 1.95, barOffset: 2.4, barWidth: 1.6, yaw: Math.PI
+        team: o.team, kind: 'champ', type: 'ai',
+        pos: new THREE.Vector3(o.lane, game.world.walkY(z), z),
+        hp: s.hp, dmg: s.dmg, range: s.range, speed: s.speed, atkInterval: s.atkInterval,
+        radius: 0.5, height: 1.95, barOffset: 2.4, barWidth: 1.6,
+        yaw: o.team === 'blue' ? 0 : Math.PI
       });
-      this.name = 'VESKA';
-      this.title = 'DUSK WARDEN';
-      this.gold = 220;
-      this.home = new THREE.Vector3(W.CX, game.world.walkY(W.RIVER + 8), W.RIVER + 8);
+      this.id = o.id;
+      this.name = s.name;
+      this.title = s.title;
+      this.skillName = s.skill || '';
+      this.lane = o.lane;
+      // the roster entry itself: it is what the respawn timer hands back
+      this.slot = o.slot || o;
+      this.gold = s.bounty || 180;
       this.retreat = false;
-      this.mesh = UL.buildChampMesh('veska', 'red');
+      this.castCd = 2.5 + Math.random() * 3;
+      this.mesh = UL.buildChampMesh(o.id, o.team);
       this.placeMesh();
       game.scene.add(this.mesh);
       this.updateBar();
+    }
+
+    basePoint() { return this.game.basePoint(this.team, this.lane); }
+
+    /* no enemy in sight: walk at the far tower of this lane. Once that tower
+       is down the lane is open, so the hero rotates onto the enemy core. */
+    laneGoal() {
+      const g = this.game;
+      const tower = (g.towers || []).find((t) => t.team !== this.team && t.lane === this.lane && t.alive);
+      if (tower) return { x: this.lane, z: this.team === 'blue' ? W.oppositeZ(W.TOWER_Z) : W.TOWER_Z };
+      const core = this.team === 'blue' ? g.redCore : g.blueCore;
+      if (core && core.alive) return { x: core.pos.x, z: core.pos.z };
+      return { x: this.lane, z: this.team === 'blue' ? W.oppositeZ(W.TOWER_Z) : W.TOWER_Z };
     }
 
     update(dt) {
@@ -336,22 +378,21 @@
       super.update(dt);
 
       const g = this.game;
-      this.hp = Math.min(this.maxHp, this.hp + dt * (this.retreat ? 40 : 3));
-
-      const foe = g.nearestEnemy(this, 11);
       const low = this.hp < this.maxHp * 0.3;
-      let goal;
-      if (low) {
-        goal = { x: W.CX, z: W.oppositeZ(W.CORE_Z + 2) };
-        this.retreat = true;
-      } else {
-        if (this.retreat && this.hp > this.maxHp * 0.75) this.retreat = false;
-        goal = foe ? foe.pos : this.home;
-      }
+      if (low) this.retreat = true;
+      else if (this.retreat && this.hp > this.maxHp * 0.72) this.retreat = false;
+
+      const base = this.basePoint();
+      const atBase = Math.hypot(this.pos.x - base.x, this.pos.z - base.z) < 12;
+      this.hp = Math.min(this.maxHp, this.hp + dt * (atBase ? (this.retreat ? 120 : 30) : 3));
+
+      const foe = this.retreat ? null : g.nearestEnemy(this, 10.5, true);
+      const laneGoal = this.laneGoal();
+      const goal = this.retreat ? base : (foe ? foe.pos : laneGoal);
 
       const dx = goal.x - this.pos.x, dz = goal.z - this.pos.z;
       const d = Math.hypot(dx, dz);
-      const hold = foe && !low ? this.range * 0.82 : 0.8;
+      const hold = foe ? this.range * 0.8 : 0.8;
       if (d > hold) {
         const step = Math.min(d - hold, this.speed * dt);
         this.pos.x += (dx / d) * step;
@@ -359,19 +400,26 @@
         this.yaw = Math.atan2(dx, dz);
         this.bobPhase = (this.bobPhase || 0) + dt * 7;
       }
-      this.pos.x = Math.max(4, Math.min(W.SX - 5, this.pos.x));
-      // the warden guards her own bank: never follow prey into the sky river
-      this.pos.z = Math.max(W.RIVER + 2, Math.min(W.SZ - 6, this.pos.z));
+      // stay on the island; hold the lane closely until its tower falls
+      const open = Math.abs(laneGoal.x - this.lane) > 1;
+      const spread = open ? 60 : 6;
+      this.pos.x = Math.max(Math.max(3, this.lane - spread), Math.min(Math.min(W.SX - 4, this.lane + spread), this.pos.x));
+      this.pos.z = Math.max(3, Math.min(W.SZ - 4, this.pos.z));
       const wantY = g.world.walkY(this.pos.z);
       this.pos.y += (wantY - this.pos.y) * Math.min(1, dt * 6);
 
-      if (foe && !low && this.distTo(foe) <= this.range) {
+      if (foe && this.distTo(foe) <= this.range) {
         this.atkTimer -= dt;
-        if (this.atkTimer <= 0) {
+        if (this.atkTimer <= 0 && this.hitTimer <= 0) {
           this.atkTimer = this.atkInterval;
           this.yaw = Math.atan2(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
           g.attack(this, foe);
         }
+      }
+
+      this.castCd -= dt;
+      if (foe && this.castCd <= 0 && this.distTo(foe) <= this.range + 2.5) {
+        this.castCd = g.aiCast(this, foe);
       }
 
       this.placeMesh();
@@ -670,7 +718,9 @@
       kiki: { robe: 0x6f4fe0, trim: 0xd9ccff, head: 0xf4f1ff, gear: 0x9b7bff },
       bara: { robe: 0x1f9d84, trim: 0xc6fff2, head: 0xf0dcc0, gear: 0xaef7ff },
       leto: { robe: 0xd9772a, trim: 0xffe2c1, head: 0xe8c39a, gear: 0x6b3a12 },
-      veska: { robe: 0x7a2411, trim: 0xffb08f, head: 0xc9a08a, gear: 0xffd0a8 }
+      veska: { robe: 0x7a2411, trim: 0xffb08f, head: 0xc9a08a, gear: 0xffd0a8 },
+      nuvara: { robe: 0x35406b, trim: 0xa9c6ff, head: 0xe4d2bd, gear: 0x9fb8e8 },
+      obren: { robe: 0x8d3a14, trim: 0xffb070, head: 0xd9a878, gear: 0x5c626b }
     }[champId] || { robe: 0x6f4fe0, trim: 0xd9ccff, head: 0xf4f1ff, gear: 0x9b7bff };
     const t = TEAM[team] || TEAM.blue;
     const g = new THREE.Group();
@@ -709,6 +759,26 @@
       addBox(g, 0.36, 0.42, 0.24, 0x8a4b1f, 0, 1.12, -0.3);
       addBox(g, 0.08, 0.5, 0.08, 0xffd9a0, 0.16, 1.3, 0.2);
       addBox(g, 0.46, 0.1, 0.1, 0x2b2118, 0, 1.5, 0.18);
+    } else if (champId === 'nuvara') {
+      // Nuvara: a deep hood, a long bow and a quiver of pale arrows
+      addCone(g, 0.29, 0.46, 4, skin.robe, 0, 1.96, 0);
+      addBox(g, 0.56, 0.74, 0.14, skin.robe, 0, 1.0, -0.26);
+      const bow = addBox(g, 0.07, 1.2, 0.07, skin.gear, -0.46, 1.18, 0.1);
+      bow.rotation.x = 0.18;
+      addBox(g, 0.03, 1.1, 0.03, skin.trim, -0.46, 1.18, 0.32);
+      addBox(g, 0.09, 0.09, 0.09, 0xfff2d0, 0.3, 1.42, -0.32);
+      addBox(g, 0.4, 0.34, 0.18, skin.gear, 0.28, 1.18, -0.3);
+      addOcta(g, 0.11, 0xbfe0ff, 0, 1.86, 0.22);
+    } else if (champId === 'obren') {
+      // Obren: slab shoulders, a heavy apron and a cinder maul
+      addBox(g, 1.0, 0.22, 0.44, skin.gear, 0, 1.32, 0);
+      addBox(g, 0.28, 0.28, 0.3, skin.gear, -0.44, 1.28, 0);
+      addBox(g, 0.28, 0.28, 0.3, skin.gear, 0.44, 1.28, 0);
+      addBox(g, 0.58, 0.9, 0.5, 0x4a2a1a, 0, 0.85, 0.06);
+      addBox(g, 0.12, 1.5, 0.12, 0x5b4632, 0.46, 0.95, 0.16);
+      addBox(g, 0.48, 0.42, 0.44, skin.gear, 0.46, 1.72, 0.16);
+      addOcta(g, 0.1, 0xffa060, 0.46, 1.98, 0.16);
+      addBox(g, 0.4, 0.14, 0.36, skin.trim, 0, 1.86, 0);
     } else {
       // Veska: a hood, a cloak and a dusk spear
       addCone(g, 0.3, 0.44, 4, t.dark, 0, 1.95, 0);
@@ -770,7 +840,8 @@
   UL.Minion = Minion;
   UL.Tower = Tower;
   UL.Core = Core;
-  UL.RivalChamp = RivalChamp;
+  UL.AIHero = AIHero;
+  UL.AI_HEROES = AI_HEROES;
   UL.EpicMonster = EpicMonster;
   UL.Pickup = Pickup;
   UL.Projectile = Projectile;

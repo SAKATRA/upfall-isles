@@ -378,6 +378,34 @@ h1 span {
   100% { transform: scale(1); }
 }
 
+/* 3v3 team panel: kills and pooled gold for both sides */
+.teamstats {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.teamstats .ts {
+  display: grid;
+  grid-template-columns: 62px 22px 54px;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 10px;
+  min-width: 156px;
+  border-radius: 6px;
+  background: rgba(8, 16, 28, 0.72);
+  border: 1px solid rgba(110, 155, 200, 0.22);
+}
+
+.teamstats .tname { font-size: 9px; letter-spacing: 0.18em; color: #8aa6c2; }
+.teamstats .ts b { font-size: 14px; color: #ffe6a6; text-align: right; }
+.teamstats .ts em { font-style: normal; font-size: 10px; color: #cfe3f7; text-align: right; }
+.teamstats .ts.blue { border-color: rgba(90, 180, 255, 0.5); }
+.teamstats .ts.red { border-color: rgba(255, 130, 95, 0.5); }
+
 .hud-side {
   position: absolute;
   top: 14px;
